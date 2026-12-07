@@ -1,0 +1,187 @@
+/* Based on the Figma frame "Desktop - 1": same square area and colours,
+   now as a 6 x 6 grid with each bubble scaled down from 140 to 93.
+   --u is one Figma pixel; it shrinks only when the window is too small. */
+:root {
+  --u: min(1px, calc(100vw / 701), calc(100vh / 841)); /* 841 leaves room for the counter */
+  --blue: #b0d7e8;
+  --shine: #d5f1f4;
+  --text-blue: #2f7fa3;
+  --text-gold: #c98a00;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #fff;
+}
+
+/* pop counter, centred in the white space above the grid */
+.counter {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  bottom: calc(50% + 338 * var(--u)); /* half the grid, plus a small gap */
+  text-align: center;
+  color: var(--text-blue);
+  font-family: system-ui, sans-serif;
+  font-weight: 300;
+  line-height: 1;
+  user-select: none;
+}
+
+.total {
+  display: block;
+  font-size: calc(60 * var(--u));
+  font-variant-numeric: tabular-nums;
+}
+
+.label {
+  font-size: max(12px, calc(18 * var(--u)));
+  letter-spacing: 0.2em;
+}
+
+/* the "1" or "10" that floats up from a popped bubble */
+.points {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  color: var(--text-blue);
+  font: 300 max(20px, calc(40 * var(--u))) / 1 system-ui, sans-serif;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff;
+  pointer-events: none;
+  user-select: none;
+  animation: float 0.5s ease-out forwards;
+}
+
+.points.gold {
+  color: var(--text-gold);
+}
+
+@keyframes float {
+  0%   { transform: translate(-50%, -50%); opacity: 1; }
+  60%  { opacity: 1; }
+  100% { transform: translate(-50%, -140%); opacity: 0; }
+}
+
+.sheet {
+  position: relative;
+  width: calc(653 * var(--u));
+  height: calc(653 * var(--u));
+  touch-action: none;
+  user-select: none;
+}
+
+.bubble {
+  position: absolute;
+  width: calc(93 * var(--u));
+  height: calc(93 * var(--u));
+  border: 0;
+  border-radius: 50%;
+  background: var(--blue);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* columns (93 bubble + 19 gap = 112) */
+.bubble:nth-child(6n + 1) { left: 0; }
+.bubble:nth-child(6n + 2) { left: calc(112 * var(--u)); }
+.bubble:nth-child(6n + 3) { left: calc(224 * var(--u)); }
+.bubble:nth-child(6n + 4) { left: calc(336 * var(--u)); }
+.bubble:nth-child(6n + 5) { left: calc(448 * var(--u)); }
+.bubble:nth-child(6n)     { left: calc(560 * var(--u)); }
+
+/* rows */
+.bubble:nth-child(-n + 6)                    { top: 0; }
+.bubble:nth-child(n + 7):nth-child(-n + 12)  { top: calc(112 * var(--u)); }
+.bubble:nth-child(n + 13):nth-child(-n + 18) { top: calc(224 * var(--u)); }
+.bubble:nth-child(n + 19):nth-child(-n + 24) { top: calc(336 * var(--u)); }
+.bubble:nth-child(n + 25):nth-child(-n + 30) { top: calc(448 * var(--u)); }
+.bubble:nth-child(n + 31)                    { top: calc(560 * var(--u)); }
+
+/* the rare golden bubble */
+.bubble.golden {
+  background: #f2c14e;
+}
+
+.bubble.golden::before {
+  background: #fbe6a2;
+}
+
+/* confetti layer: sits on top but never blocks clicks */
+.confetti {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* the highlight */
+.bubble::before {
+  content: "";
+  position: absolute;
+  left: calc(13.3 * var(--u));
+  top: calc(15.3 * var(--u));
+  width: calc(40.5 * var(--u));
+  height: calc(40.5 * var(--u));
+  border-radius: 50%;
+  background: var(--shine);
+  transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1), opacity 0.25s;
+}
+
+.bubble:focus-visible {
+  outline: 3px solid #4a93b3;
+  outline-offset: 4px;
+}
+
+/* popped: flat, wrinkled film */
+.bubble svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.bubble.popped {
+  cursor: default;
+  animation: burst 0.22s ease-out;
+}
+
+.bubble.popped::before {
+  transform: scale(0.2);
+  opacity: 0;
+  transition: none;
+}
+
+.bubble.reinflating {
+  animation: swell 0.45s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes burst {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.08); }
+  70%  { transform: scale(0.93); }
+  100% { transform: scale(1); }
+}
+
+@keyframes swell {
+  from { transform: scale(0.9); }
+  to   { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble,
+  .bubble::before,
+  .points {
+    animation: none !important;
+    transition: none !important;
+  }
+}
