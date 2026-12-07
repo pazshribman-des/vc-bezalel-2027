@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>אכול כפי יכולתך</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font-family: system-ui, sans-serif; color: #3f4449; }
+  body { overflow: hidden; touch-action: manipulation; user-select: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  body { background: transparent; }
+  /* הברכה: שמנת בהירה עם צל חום, כדי שתיקרא על האריג */
+  #greetings path { fill: #fffaf0; stroke: #fffaf0; stroke-width: .9; filter: drop-shadow(0 1px 2px rgba(84, 52, 24, .95)) drop-shadow(0 0 5px rgba(84, 52, 24, .7)); }
+  /* אריג סרוג ברקע, מובהר מעט: שקיפות קלה מעל לבן */
+  #knit { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; opacity: .85; z-index: -1; pointer-events: none; }
+  /* בטלפון: האצבע שייכת לרוכסן, בלי גלילה או זום של הדפדפן באמצע הגרירה */
+  html, body, #stage, #stage svg { touch-action: none; overscroll-behavior: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  svg { width: min(100vw, 69vh); height: auto; max-height: 90vh; user-select: none; }
+  #slider { cursor: grab; touch-action: none; outline: none; }
+  #slider.dragging { cursor: grabbing; }
+  #slider:focus-visible { filter: drop-shadow(0 0 6px #f0a500); }
+  p { margin: 0; }
+  /* הסופגניות נערמות מאחורי הרוכסן, כדי שתמיד אפשר יהיה לסגור אותו */
+  #pile { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  #stage, p { position: relative; }
+  #stage svg { display: block; }
+  #zipper { position: relative; }
+  #greetings { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
+  #wall { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; will-change: clip-path; clip-path: polygon(0 0, 0 0, 0 0); }
+  #pile { z-index: 1; }
+  #front { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+  p { z-index: 2; }
+  /* ההסבר: בלי רקע; חום רך עם הילה בהירה, כדי שייקרא גם מעל האריג והסופגניות */
+  p { padding: 0 10px; text-align: center; color: #5c4330; font-weight: 500; text-shadow: 0 0 2px #fffaf0, 0 0 2px #fffaf0, 0 0 3px #fffaf0, 0 0 4px #fffaf0, 0 0 7px #fffaf0, 0 0 10px #fffaf0; }
+</style>
+</head>
+<body>
+<!-- חלקי הרוכסן לקוחים מהעיצוב ב-Figma (צומת 8:4) -->
+<img id="knit" src="knit.jpg" alt="">
+<img id="photo" src="sufgania.jpg" alt="" hidden>
+<canvas id="pile"></canvas>
+<div id="stage">
+<!-- שכבות קבועות מאחורי הרוכסן: מצוירות פעם אחת -->
+<svg id="greetings" viewBox="0 190 665 860">
+  <path role="img" aria-label="חג" fill="#d6ac4e" d="M553.5 723.6C553.5 731.3 548.8 739.6 539.5 748.5L538 747.2C541.6 742.1 544.1 737.9 545.7 734.6C547.9 729.7 549 725 549 720.3C549 718.8 548.6 718 547.6 718C545.3 718 542.8 719.6 540.2 722.8C538.2 725.1 536.5 727.7 535.1 730.7L530.4 740.5C529.2 743.1 526.5 746.4 522.5 750.4L521 749.7C523.7 745.3 525.5 741.8 526.6 739.2L535.2 717L541.2 715.1L538.3 722.2L539.6 720.6C542.1 717.6 545.1 716.1 548.6 716.1C550.1 716.1 551.3 717 552.3 718.8C553.1 720.3 553.5 721.9 553.5 723.6ZM516 720.2C516 721.8 515.2 722.9 513.6 723.8C512.4 724.4 510.9 724.8 509.1 724.8C505.1 724.8 502.2 723.7 500.5 721.4C497.3 724 494.9 727.2 493.1 731.1C491.3 734.9 490.5 738.9 490.5 743C490.5 744.4 491.1 745.5 492.3 746.3C493.5 747.1 494.8 747.4 496.2 747.4C499.2 747.4 501.8 745.9 503.9 743C505.9 740.3 506.9 737.3 506.9 734.2C506.9 733.5 506.6 732.9 506 732.5C505.4 732.1 504.8 731.8 504.1 731.8C501.8 731.8 500 733.3 498.8 736.1L497.5 735.2C498.1 733.7 499.1 732.5 500.4 731.6C501.8 730.7 503.3 730.3 504.9 730.3C506.1 730.3 507.1 730.8 508 732C508.8 733.1 509.2 734.3 509.2 735.5C509.2 739.1 507.8 742.3 505 745C502.2 747.7 499 749.1 495.4 749.1C492.9 749.1 490.8 747.9 489 745.6C487.3 743.5 486.5 741.1 486.5 738.5C486.5 731.8 490.9 725.7 499.5 720.2C498.9 719.2 498.6 717.9 498.6 716.5C498.6 714.7 499.1 712.9 500 710.9L503.4 703.6L505.5 703.6L503.1 711.8C502.8 712.6 502.7 713.3 502.7 713.8C502.7 715.1 503.1 716.5 503.9 718C506 717.2 508.3 716.7 510.6 716.7C511.8 716.7 512.9 717 514.1 717.5C515.4 718.2 516 719.1 516 720.2ZM514.4 720.5C514.4 719.2 513 718.5 510.1 718.5C508.1 718.5 506.4 719 504.9 720C506.2 721.9 508.2 722.9 510.8 722.9C511.7 722.9 512.5 722.7 513.2 722.4C514 721.9 514.4 721.3 514.4 720.5Z"/>
+  <path role="img" aria-label="שמח" fill="#d6ac4e" d="M194.5 712.7C194.5 716.1 193.4 719.4 191.2 722.6C189.7 724.9 187.4 727.2 184.5 729.5C181.2 732.1 178.4 733.6 176 734.1L175.8 735.7C175.8 737.8 176.7 738.8 178.3 738.8C180.9 738.8 183.6 737.4 186.5 734.7C189 732.5 191 729.9 192.5 727.1L193.7 728.1C189.3 736.5 184 740.7 177.9 740.7C176.2 740.7 174.7 740 173.4 738.7C172.2 737.4 171.5 735.8 171.5 734.1C171.5 728.9 173.2 724 176.6 719.3C178.2 717 180.4 714.7 183.2 712.4C186.6 709.7 189.4 708.3 191.5 708.3C192.5 708.3 193.3 708.8 193.8 709.8C194.3 710.7 194.5 711.6 194.5 712.7ZM192.5 711.7C192.5 710.7 192 710.2 191.1 710.2C189.3 710.2 187.1 711.5 184.6 714.3C182.7 716.5 181.2 718.6 180 720.9C178.4 724.1 177.2 727.8 176.3 732.1C179.3 730.9 183.4 727.1 188.7 720.5C191.2 717.3 192.5 714.4 192.5 711.7ZM168.5 707.6C163.6 715.8 160.5 721.1 159.2 723.5C156.1 729.6 153.8 735.4 152.4 740.7L151 740.7L148.3 719.7C145.8 730.1 140.7 739.4 133.1 747.6L131.2 740.9C135.5 738.1 139.2 734 142.1 728.6C144.1 724.7 146.1 719.5 148 713L149 711.9L151.8 732.6C153 727.2 154.7 722.6 156.9 718.6L162.7 708.6L167.3 706.4ZM128 716.3C128 724 123.3 732.3 114 741.2L112.5 739.9C116 734.9 118.6 730.6 120.2 727.3C122.4 722.4 123.5 717.7 123.5 713.1C123.5 711.5 123.1 710.7 122.1 710.7C119.8 710.7 117.3 712.3 114.6 715.5C112.7 717.8 111 720.4 109.6 723.4L104.9 733.2C103.7 735.8 101 739.2 97 743.1L95.5 742.4C98.2 738 100 734.5 101.1 731.9L109.7 709.7L115.7 707.8L112.8 714.9L114.1 713.3C116.6 710.3 119.6 708.8 123 708.8C124.6 708.8 125.8 709.7 126.8 711.5C127.6 713 128 714.6 128 716.3Z"/>
+</svg>
+<canvas id="wall" width="665" height="860"></canvas>
+<svg id="zipper" viewBox="0 190 665 860">
+  <defs>
+    <clipPath id="cut">
+      <path d="M610 255 C750 258 858 340 925 435 C965 500 987 560 986 625 C984 690 960 745 915 800 C840 885 730 934 600 936 C475 936 370 900 295 835 C245 785 212 720 205 665 C197 600 200 535 228 470 C300 340 450 255 610 255 Z"/>
+    </clipPath>
+    <g id="openTooth"><path d="M226.434 235.632L238.628 231.148L244.59 231.522L246.176 236.466L241.686 240.684L229.492 245.168L226.434 235.632Z" fill="#B9C4CF"/><path d="M226.434 235.632L226.327 235.299C226.145 235.366 226.046 235.569 226.105 235.753L226.434 235.632ZM238.628 231.148L238.661 230.794C238.614 230.791 238.566 230.798 238.521 230.815L238.628 231.148ZM244.59 231.522L244.919 231.401C244.876 231.268 244.76 231.176 244.623 231.168L244.59 231.522ZM246.176 236.466L246.405 236.724C246.508 236.627 246.547 236.478 246.505 236.345L246.176 236.466ZM241.686 240.684L241.793 241.017C241.838 241 241.88 240.974 241.915 240.941L241.686 240.684ZM229.492 245.168L229.163 245.289C229.222 245.473 229.417 245.568 229.599 245.501L229.492 245.168ZM226.434 235.632L226.541 235.965L238.735 231.481L238.628 231.148L238.521 230.815L226.327 235.299L226.434 235.632ZM238.628 231.148L238.595 231.501L244.557 231.875L244.59 231.522L244.623 231.168L238.661 230.794L238.628 231.148ZM244.59 231.522L244.261 231.642L245.847 236.587L246.176 236.466L246.505 236.345L244.919 231.401L244.59 231.522ZM246.176 236.466L245.947 236.208L241.457 240.426L241.686 240.684L241.915 240.941L246.405 236.724L246.176 236.466ZM241.686 240.684L241.579 240.35L229.385 244.835L229.492 245.168L229.599 245.501L241.793 241.017L241.686 240.684ZM229.492 245.168L229.821 245.047L226.763 235.511L226.434 235.632L226.105 235.753L229.163 245.289L229.492 245.168Z" fill="#444A50"/><path d="M230.569 236.118C230.308 236.207 230.159 236.495 230.238 236.76C230.316 237.025 230.592 237.167 230.853 237.077L230.711 236.597L230.569 236.118ZM239.563 234.083C239.825 233.993 239.973 233.705 239.894 233.44C239.816 233.175 239.541 233.033 239.28 233.123L239.421 233.603L239.563 234.083ZM230.711 236.597L230.853 237.077L239.563 234.083L239.421 233.603L239.28 233.123L230.569 236.118L230.711 236.597Z" fill="#F4F7FA"/></g>
+    <g id="pair"><path d="M316.014 530.535H332.5V534.411H339.827V538.287H316.014V530.535Z" fill="#BAC5CF" stroke-width="0.65" stroke-linejoin="round" stroke="#43494F"/><path d="M348.986 538.287H332.5V542.163H325.173V546.039H348.986V538.287Z" fill="#E0E6EB" stroke-width="0.65" stroke-linejoin="round" stroke="#43494F"/><path d="M317.845 532.861H330.668M336.164 540.613H347.155" stroke-width="0.8" stroke="#F7F9FA" fill="none"/></g>
+    <g id="topStop"><path d="M220.759 220.451L231.75 216.575L237.245 230.141L226.255 234.017L220.759 220.451Z" fill="#CED6DE" stroke-linejoin="round" stroke="#444A50"/></g>
+  </defs>
+
+  <!-- צד אחד של הרוכסן; הצד השני הוא תמונת מראה שלו -->
+
+  <g id="side">
+    <path id="tape" fill="#8B95A2" stroke="#3F4449" stroke-width="1.2" stroke-linejoin="round"/>
+    <path id="band" fill="#929DAA"/>
+    <path id="stitch" fill="none" stroke="#434950" stroke-width="0.85" stroke-dasharray="4 4"/>
+    <g id="openTeeth"></g>
+  </g>
+  <use href="#side" transform="translate(665 0) scale(-1 1)"/>
+
+  <g id="closedTeeth"></g>
+  <g><path d="M347.155 792.169H317.845C315.822 792.169 314.182 793.904 314.182 796.045V803.797C314.182 805.938 315.822 807.673 317.845 807.673H347.155C349.178 807.673 350.818 805.938 350.818 803.797V796.045C350.818 793.904 349.178 792.169 347.155 792.169Z" fill="#AEBBC7" stroke="#41474E"/><path d="M319.677 796.045H345.323" stroke-width="1.3" stroke-linecap="round" stroke="#EEF3F7" fill="none"/><path d="M319.677 803.797H345.323" stroke="#3E474E" fill="none"/></g>
+
+  <g id="slider" tabindex="0" role="slider" aria-label="ידית הרוכסן" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100">
+    <rect x="292" y="475" width="81" height="135" fill="transparent"/>
+    <path d="M306.855 485.961C323.952 480.792 341.048 480.792 358.145 485.961L361.809 507.279L352.65 542.163C339.217 549.915 325.783 549.915 312.35 542.163L303.191 507.279L306.855 485.961Z" fill="#8293A3" stroke-width="1.2" stroke-linejoin="round" stroke="#3C4349"/><path d="M310.518 485.961C325.173 482.084 339.827 482.084 354.482 485.961L356.314 503.403L347.155 536.349C337.385 540.225 327.615 540.225 317.845 536.349L308.686 503.403L310.518 485.961Z" fill="#D3DCE4" stroke-linejoin="round" stroke="#474D53"/><path d="M312.35 489.837C325.783 487.253 338.606 487.253 350.818 489.837L348.986 497.589C337.995 495.005 327.005 495.651 316.014 499.527L312.35 489.837Z" fill="#EFF3F6"/><path d="M348.986 501.465L343.491 530.535L336.164 534.411L347.155 536.349L356.314 503.403L348.986 501.465Z" fill="#A3B2C0"/><path d="M334.332 497.589H330.668C326.621 497.589 323.341 501.059 323.341 505.341V520.845C323.341 525.126 326.621 528.597 330.668 528.597H334.332C338.379 528.597 341.659 525.126 341.659 520.845V505.341C341.659 501.059 338.379 497.589 334.332 497.589Z" fill="#7A8D9F" stroke="#3E454C"/><path d="M332.5 502.434C332.5 500.828 331.27 499.527 329.752 499.527C328.235 499.527 327.005 500.828 327.005 502.434V517.938C327.005 519.544 328.235 520.845 329.752 520.845C331.27 520.845 332.5 519.544 332.5 517.938V502.434Z" fill="#E2E9EF"/><path d="M332.5 515.031C345.323 515.031 356.314 534.411 356.314 561.544C356.314 586.738 347.155 604.18 332.5 604.18C317.845 604.18 308.686 586.738 308.686 561.544C308.686 534.411 319.677 515.031 332.5 515.031ZM332.5 536.349C325.173 536.349 319.677 547.977 319.677 563.482C319.677 580.924 325.173 592.552 332.5 592.552C339.827 592.552 345.323 580.924 345.323 563.482C345.323 547.977 339.827 536.349 332.5 536.349Z" fill-rule="evenodd" clip-rule="evenodd" fill="#B8C5D0" stroke-width="1.1" stroke="#3E454C"/><path d="M323.341 524.721C316.014 534.411 312.35 547.977 312.35 563.482C312.35 582.862 319.677 598.366 330.668 600.304" stroke-width="1.6" stroke-linecap="round" stroke="#F5F8FA" fill="none"/><path d="M348.986 542.163C354.482 563.482 350.818 586.738 341.659 596.428" stroke-width="1.2" stroke-linecap="round" stroke="#434B54" fill="none"/><path d="M332.5 528.597C334.523 528.597 336.164 526.862 336.164 524.721C336.164 522.58 334.523 520.845 332.5 520.845C330.477 520.845 328.836 522.58 328.836 524.721C328.836 526.862 330.477 528.597 332.5 528.597Z" fill="#718698" stroke-width="0.7" stroke="#E6EDF2"/>
+  </g>
+</svg>
+<!-- עותק של הידית מעל הסופגניות, כדי שתמיד תיראה -->
+<svg id="front" viewBox="0 190 665 860" aria-hidden="true"><use href="#slider"/></svg>
+</div>
+<p>גררו את הידית כדי לפתוח ולסגור. לחצו על סופגנייה כדי לנגוס בה</p>
+
+<script>
+  // המידות הן בקואורדינטות של העיצוב ב-Figma
+  const CX = 332.5, TOP = 224, END = 792, MID = (TOP + END) / 2;
+  const J_MIN = 244, LEN = 506, DESIGN_J = 495;   // J = נקודת הפיצול של הרוכסן
+  const DESIGN_ANGLE = 17.1, OPEN_STEP = 17.35, PAIR_Y = 530.535, PAIR_STEP = 15.504;
+  const $ = id => document.getElementById(id);
+  const svg = $('zipper'), slider = $('slider');
+
+  function use(href, parent) {
+    const u = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    u.setAttribute('href', href);
+    parent.append(u);
+    return u;
+  }
+  const openTeeth = Array.from({ length: 34 }, () => use('#openTooth', $('openTeeth')));
+  const topStop = use('#topStop', $('openTeeth'));
+  const pairs = [];
+  for (let n = -19; n <= 16; n++) pairs.push({ el: use('#pair', $('closedTeeth')), dy: n * PAIR_STEP });
+
+  let progress = 0; // 0 = סגור, 1 = פתוח
+
+  function draw() {
+    const j = J_MIN + LEN * progress;
+    const k = .30 + .15 * progress;               // שיפוע הזרוע הפתוחה
+    const angle = Math.atan(k) * 180 / Math.PI;
+    const xIn = y => CX - 22 - (j - y) * k;       // הקצה הפנימי של הסרט
+    const topIn = xIn(TOP - 5.5), topOut = topIn - 42;
+
+    $('tape').setAttribute('d', `M${topOut} 232 L${topIn} 218.5 L${CX - 22} ${j} L${CX - 11} ${j + 33} V810 H${CX - 48} V${j + 33} L${CX - 57} ${j + 6} Z`);
+    $('band').setAttribute('d', `M${topIn - 11} 224.3 L${topIn} 220.5 L${CX - 22} ${j} L${CX - 11} ${j + 33} V808 H${CX - 22} V${j + 33} L${CX - 33} ${j} Z`);
+    const point = (x, y) => `${x / 6.65}% ${(y - 190) / 8.6}%`;
+    $('wall').style.clipPath = `polygon(${point(topIn, 218.5)}, ${point(CX - 22, j)}, ${point(CX + 22, j)}, ${point(2 * CX - topIn, 218.5)})`;
+    $('stitch').setAttribute('d', `M${topIn - 29} 236 L${CX - 44} ${j + 6} L${CX - 35} ${j + 34} V800`);
+
+    const place = (el, x, y, ax, ay) =>
+      el.setAttribute('transform', `translate(${x} ${y}) rotate(${DESIGN_ANGLE - angle}) translate(${-ax} ${-ay})`);
+
+    openTeeth.forEach((el, n) => {
+      const y = TOP + 11 + n * OPEN_STEP * Math.cos(angle * Math.PI / 180);
+      el.setAttribute('visibility', y < j - 8 ? 'visible' : 'hidden');
+      // העוגן הוא נקודת החיבור של השן המקורית לסרט
+      place(el, xIn(y), y, 231.4, 235.6);
+    });
+    place(topStop, topIn, 218.5, 226.255, 218.513);
+
+    for (const p of pairs) {
+      const y = PAIR_Y + p.dy;
+      p.el.setAttribute('transform', `translate(0 ${p.dy})`);
+      p.el.setAttribute('visibility', y >= j + 24 && y <= 780 ? 'visible' : 'hidden');
+    }
+
+    slider.setAttribute('transform', `translate(0 ${j - DESIGN_J})`);
+    slider.setAttribute('aria-valuenow', Math.round(progress * 100));
+  }
+
+  let target = 0;   // לאן האצבע ביקשה להגיע; הרוכסן מחליק לשם בכל פריים
+  function set(p) {
+    target = Math.min(1, Math.max(0, p));
+  }
+  function glide(dt) {
+    if (progress === target) return;
+    progress += (target - progress) * (1 - Math.exp(-dt * 28));
+    if (Math.abs(target - progress) < .001) progress = target;
+    draw();
+  }
+
+  const svgY = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()).y;
+  let grab = null, finger = null;
+
+  function overPull(e) {
+    const r = slider.getBoundingClientRect(), pad = e.pointerType === 'mouse' ? 0 : 22;
+    return e.clientX > r.left - pad && e.clientX < r.right + pad &&
+           e.clientY > r.top - pad && e.clientY < r.bottom + pad;
+  }
+  function release(e) {
+    if (e.pointerId !== finger) return;
+    finger = grab = null;
+    slider.classList.remove('dragging');
+  }
+  addEventListener('pointermove', e => {
+    if (e.pointerId === finger) set((svgY(e) - grab) / LEN);
+  });
+  addEventListener('pointerup', release);
+  addEventListener('pointercancel', release);
+  addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  slider.addEventListener('keydown', e => {
+    const moves = { ArrowDown: .05, ArrowUp: -.05, End: 1, Home: -1 };
+    if (e.key in moves) {
+      e.preventDefault();
+      set(target + moves[e.key]);
+    }
+  });
+
+  // ---- פיזיקה של הסופגניות ----
+  const G = 2200;                    // תאוצת הכובד (פיקסלים לשנייה בריבוע)
+  const pile = [];                   // הסופגניות שנפלו, בקואורדינטות של המסך
+  let pouring = false, waiting = 0;
+
+  const canvas = $('pile'), ctx = canvas.getContext('2d');
+  const photo = $('photo');
+  const cutPath = new Path2D(document.querySelector('#cut path').getAttribute('d'));
+  let sprite = null, W = 0, H = 0, R = 0;
+
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = innerWidth; H = innerHeight;
+    R = Math.max(22, Math.min(48, Math.min(W, H) * .06));
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  // גוזרים את הסופגנייה מהצילום פעם אחת
+  function makeSprite() {
+    if (!photo.complete || !photo.naturalWidth) return null;   // הצילום עוד נטען
+    const c = document.createElement('canvas');
+    c.width = 264; c.height = 229;
+    const g = c.getContext('2d');
+    g.scale(c.width / 788, c.height / 682);
+    g.translate(-199, -254);
+    g.clip(cutPath);
+    g.drawImage(photo, 0, 0, 1200, 1200);
+    return c;
+  }
+
+  // הרקע שמאחורי הרוכסן: סופגניות בשורות צפופות, מצויר פעם אחת
+  const wall = $('wall');
+  function paintWall() {
+    const art = makeSprite(), g = wall.getContext('2d');
+    g.fillStyle = '#6b3a14';
+    g.fillRect(0, 0, 665, 860);
+    for (let row = 0, y = 25; y < 600; row++, y += 62) {
+      for (let x = 20 + (row % 2) * 40; x < 660; x += 80) {
+        const jitter = () => (Math.random() - .5) * 14;
+        g.save();
+        g.translate(x + jitter(), y + jitter());
+        g.rotate((Math.random() - .5) * .9);
+        g.drawImage(art, -49, -42.5, 98, 85);
+        g.restore();
+      }
+    }
+    g.fillStyle = 'rgba(42, 18, 0, .16)';
+    g.fillRect(0, 0, 665, 860);
+  }
+  if (photo.complete && photo.naturalWidth) paintWall();
+  else photo.addEventListener('load', paintWall);
+
+  const toScreen = (x, y) => new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+
+  // הסופגניות יוצאות מתוך הפתח, מנקודות אקראיות בשני הצדדים
+  function pour() {
+    const j = J_MIN + LEN * progress, k = .30 + .15 * progress;
+    for (let i = 0; i < 30; i++) {
+      const side = Math.random() < .5 ? -1 : 1;
+      const y = TOP + Math.random() * (j - TOP);
+      const half = 22 + (j - y) * k;                     // חצי רוחב הפתח בגובה הזה
+      const depth = i < 12 ? 1 : Math.random();          // קודם על השפה; אם תפוס, גם פנימה
+      const at = toScreen(CX + side * half * depth, y);
+      if (pile.some(d => Math.hypot(d.x - at.x, d.y - at.y) < R * 1.6)) continue;
+      const vx = side * (40 + Math.random() * 220);      // נזרקת החוצה, לצד שלה
+      pile.push({ x: at.x, y: at.y, px: at.x - vx / 120, py: at.y, angle: (Math.random() - .5) * .8 });
+      return;
+    }
+  }
+
+  // תנועה בלי ניתור: מזיזים, ואז מפרידים בין מה שחופף
+  function simulate(dt) {
+    for (const d of pile) {
+      const vx = (d.x - d.px) * .99, vy = (d.y - d.py) * .99;
+      d.px = d.x; d.py = d.y;
+      d.x += vx; d.y += vy + G * dt * dt;
+      d.angle += vx / R * .5;
+    }
+    for (let pass = 0; pass < 4; pass++) {
+      for (let a = 0; a < pile.length; a++) {
+        for (let b = a + 1; b < pile.length; b++) {
+          const p = pile[a], q = pile[b];
+          const dx = q.x - p.x, dy = q.y - p.y, min = R * 1.8;
+          const dist2 = dx * dx + dy * dy;
+          if (dist2 >= min * min) continue;
+          const dist = Math.sqrt(dist2) || .01;
+          const nx = dx / dist, ny = dy / dist, push = (min - dist) * .4;
+          p.x -= nx * push; p.y -= ny * push;
+          q.x += nx * push; q.y += ny * push;
+          // התנגשות בלי ניתור: מבטלים את המהירות היחסית ביניהן לאורך קו המגע
+          const rel = ((q.x - q.px) - (p.x - p.px)) * nx + ((q.y - q.py) - (p.y - p.py)) * ny;
+          p.px -= nx * rel / 2; p.py -= ny * rel / 2;
+          q.px += nx * rel / 2; q.py += ny * rel / 2;
+        }
+      }
+      for (const d of pile) {
+        const edge = R * .9;
+        if (d.x < edge) d.x = d.px = edge;
+        if (d.x > W - edge) d.x = d.px = W - edge;
+        const ground = H - R * .87;
+        if (d.y > ground) {
+          d.y = d.py = ground;
+          d.px += (d.x - d.px) * .1;
+        }
+      }
+    }
+  }
+
+  let painted = false;
+  function paint() {
+    if (!pile.length && !crumbs.length && !painted) return;
+    painted = pile.length + crumbs.length > 0;
+    ctx.clearRect(0, 0, W, H);
+    sprite = sprite || makeSprite();
+    if (!sprite) return;
+    for (const d of pile) {
+      ctx.save();
+      ctx.translate(d.x, d.y);
+      ctx.rotate(d.angle);
+      ctx.drawImage(d.img || sprite, -R, -R * .866, R * 2, R * 1.732);
+      ctx.restore();
+    }
+    for (const c of crumbs) {
+      ctx.globalAlpha = Math.min(1, c.life * 2);
+      ctx.fillStyle = c.color;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- נגיסות: הדרך היחידה להוריד סופגניות ----
+  const crumbs = [];
+  const CRUMB_COLORS = ['#d98a2b', '#f3c877', '#ffffff', '#a8122a'];
+
+  function addCrumbs(x, y, count) {
+    for (let i = 0; i < count; i++) {
+      crumbs.push({ x, y, vx: (Math.random() - .5) * 320, vy: -Math.random() * 260,
+        r: 1.5 + Math.random() * R * .09, life: .5 + Math.random() * .5,
+        color: CRUMB_COLORS[Math.floor(Math.random() * CRUMB_COLORS.length)] });
+    }
+  }
+
+  // חור בצורת נגיסה, עם סימני שיניים, בצד שבו לחצו
+  function biteImage(side) {
+    const c = document.createElement('canvas');
+    c.width = sprite.width; c.height = sprite.height;
+    const g = c.getContext('2d');
+    g.drawImage(sprite, 0, 0);
+    g.globalCompositeOperation = 'destination-out';
+    const half = c.width / 2;
+    const hole = (angle, dist, radius) => {
+      g.beginPath();
+      g.arc(half + Math.cos(angle) * dist * half, c.height / 2 + Math.sin(angle) * dist * half,
+        radius * half, 0, Math.PI * 2);
+      g.fill();
+    };
+    hole(side, 1.05, .72);
+    for (let i = -3; i <= 3; i++) {
+      const a = side + Math.PI + i * .36;          // נקודות על שפת הנגיסה, לכיוון המרכז
+      g.beginPath();
+      g.arc(half + (Math.cos(side) * 1.05 + Math.cos(a) * .72) * half,
+        c.height / 2 + (Math.sin(side) * 1.05 + Math.sin(a) * .72) * half,
+        .15 * half, 0, Math.PI * 2);
+      g.fill();
+    }
+    return c;
+  }
+
+  function donutAt(x, y) {
+    for (let i = pile.length - 1; i >= 0; i--) {     // העליונה קודם
+      if (Math.hypot(pile[i].x - x, pile[i].y - y) < R * .95) return i;
+    }
+    return -1;
+  }
+
+  function bite(i, x, y) {
+    const d = pile[i];
+    if (!sprite) return;
+    if (d.img) {                                     // נגיסה שנייה: נגמרה
+      pile.splice(i, 1);
+      addCrumbs(d.x, d.y, 22);
+      return;
+    }
+    const clicked = Math.hypot(x - d.x, y - d.y) > R * .2 ? Math.atan2(y - d.y, x - d.x) : -Math.PI / 4;
+    d.img = biteImage(clicked - d.angle);
+    addCrumbs(d.x + Math.cos(clicked) * R * .6, d.y + Math.sin(clicked) * R * .6, 10);
+  }
+
+  // ליד הידית: גרירה. בכל מקום אחר, לחיצה על סופגנייה היא נגיסה
+  addEventListener('pointerdown', e => {
+    if (overPull(e)) {
+      if (finger !== null) return;
+      e.preventDefault();
+      finger = e.pointerId;
+      document.documentElement.setPointerCapture(finger);
+      slider.classList.add('dragging');
+      grab = svgY(e) - LEN * target;
+      return;
+    }
+    const i = donutAt(e.clientX, e.clientY);
+    if (i < 0) return;
+    e.preventDefault();
+    bite(i, e.clientX, e.clientY);
+  });
+  addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    document.documentElement.style.cursor = finger !== null ? 'grabbing'
+      : donutAt(e.clientX, e.clientY) < 0 || overPull(e) ? '' : 'pointer';
+  });
+
+  function step(dt) {
+    glide(dt);
+    for (let i = crumbs.length - 1; i >= 0; i--) {
+      const c = crumbs[i];
+      c.vy += G * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.life -= dt;
+      if (c.life <= 0) crumbs.splice(i, 1);
+    }
+
+    const open = progress > .03;
+
+    if (open && !pouring) {               // התחילו לפתוח: סופגנייה יוצאת מיד
+      pouring = true;
+      waiting = 1;
+    }
+    if (!open) pouring = false;           // הרוכסן סגור: לא יוצאות חדשות, והקיימות נשארות
+
+    // ככל שהרוכסן פתוח יותר, נופלות יותר סופגניות
+    if (pouring) {
+      while (waiting >= 1) { pour(); waiting--; }
+      waiting += dt * (.4 + 4 * progress);
+    }
+
+    simulate(dt / 2);
+    simulate(dt / 2);
+    paint();
+  }
+
+  let last = performance.now();
+  function tick(now) {
+    step(Math.min(.025, Math.max(0, (now - last) / 1000)));
+    last = now;
+    requestAnimationFrame(tick);
+  }
+
+  draw();
+  requestAnimationFrame(tick);
+</script>
+</body>
+</html>
