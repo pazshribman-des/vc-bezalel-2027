@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Circles</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1a1a1a; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  .hint {
+    position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+    font: 500 11px/1 system-ui, sans-serif; letter-spacing: .1em; color: #fff;
+    white-space: nowrap; opacity: .35; pointer-events: none; transition: opacity .6s;
+  }
+</style>
+</head>
+<body>
+<canvas id="room"></canvas>
+<div class="hint" id="hint">TOUCH TO SPLIT · DRAG INTO THE SPIKES TO POP</div>
+<script>
+const SILVER = 0, PINK = 1;
+const FW = 1728, FH = 1117;       // Figma frame size
+const MAX_BALLS = 250;
+const SPEED = 150;                 // 3D units/sec at Figma scale
+const BACK_SCALE = 0.6;            // how small the back wall looks vs. the opening
+
+// Original composition from Figma: x, y, diameter, color index
+const ORIGINAL = [
+  [72,714,335,1],[493,882,148,0],[639,458,148,1],[678,673,310,0],[1131,54,310,0],
+  [1286,773,196,0],[867,106,185,0],[517,83,148,0],[1482,324,148,0],[1123,398,96,0],
+  [1482,654,148,0],[474,599,185,1],[867,389,185,1],[1520,915,136,1],[108,525,148,0],
+  [1520,106,134,1],[1071,595,148,0],[1267,432,192,1],[355,324,185,1],[678,252,134,1],
+  [764,62,95,1],[988,849,214,1],[69,88,286,0]
+];
+
+const canvas = document.getElementById('room');
+const ctx = canvas.getContext('2d');
+const roomLayer = document.createElement('canvas');
+const rctx = roomLayer.getContext('2d');
+
+// ---- Room geometry -------------------------------------------------------
+// 3D space: X right, Y down, z into the room. The opening (z = 0) is the
+// front glass; the back wall is at z = D. Units = screen px at the opening.
+let W, H, dpr, cx, cy, hw, hh, D, k, frame;
+
+function P(X, Y, z) {
+  const s = 1 / (1 + k * z);
+  return [cx + X * s, cy + Y * s, s];
+}
+
+function layout() {
+  dpr = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  for (const c of [canvas, roomLayer]) { c.width = W * dpr; c.height = H * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  rctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  frame = Math.round(Math.min(W, H) * 0.045);
+  cx = W / 2; cy = H / 2;
+  hw = W / 2 - frame; hh = H / 2 - frame;
+  D = Math.min(hw, hh) * 2.2;
+  k = (1 / BACK_SCALE - 1) / D;
+  drawRoom();
+}
+
+function poly(c, pts, fill) {
+  c.beginPath();
+  pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+  c.closePath();
+  c.fillStyle = fill; c.fill();
+}
+function lin(c, a, b, stops) {
+  const g = c.createLinearGradient(a[0], a[1], b[0], b[1]);
+  stops.forEach(([o, col]) => g.addColorStop(o, col));
+  return g;
+}
+function line(c, a, b) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); }
+
+function drawRoom() {
+  const c = rctx;
+  // Frame
+  c.fillStyle = '#1a1a1a';
+  c.fillRect(0, 0, W, H);
+
+  const f00 = P(-hw, -hh, 0), f10 = P(hw, -hh, 0), f11 = P(hw, hh, 0), f01 = P(-hw, hh, 0);
+  const b00 = P(-hw, -hh, D), b10 = P(hw, -hh, D), b11 = P(hw, hh, D), b01 = P(-hw, hh, D);
+
+  // Walls: darker near the opening, lit toward the back
+  poly(c, [f00, f10, b10, b00], lin(c, [cx, f00[1]], [cx, b00[1]], [[0, '#040404'], [1, '#101010']])); // ceiling
+  poly(c, [f01, f11, b11, b01], lin(c, [cx, f01[1]], [cx, b01[1]], [[0, '#080808'], [1, '#171717']])); // floor
+  poly(c, [f00, b00, b01, f01], lin(c, [f00[0], cy], [b00[0], cy], [[0, '#050505'], [1, '#121212']])); // left
+  poly(c, [f10, b10, b11, f11], lin(c, [f10[0], cy], [b10[0], cy], [[0, '#050505'], [1, '#121212']])); // right
+  // Back wall with a soft glow low in the middle
+  const bw = b10[0] - b00[0], bh = b01[1] - b00[1];
+  const glow = c.createRadialGradient(cx, b00[1] + bh * 0.62, 0, cx, b00[1] + bh * 0.62, Math.max(bw, bh) * 0.7);
+  glow.addColorStop(0, '#202020'); glow.addColorStop(1, '#101010');
+  c.fillStyle = glow; c.fillRect(b00[0], b00[1], bw, bh);
+
+  // Tile grid
+  const tile = (2 * hh) / 4;
+  const nX = Math.max(2, Math.round(2 * hw / tile)), tx = 2 * hw / nX;
+  const nY = 4, ty = 2 * hh / nY;
+  const nZ = Math.max(2, Math.round(D / tile)), tz = D / nZ;
+  const grid = () => {
+    c.beginPath();
+    for (let i = 1; i < nX; i++) {
+      const X = -hw + i * tx;
+      line(c, P(X, -hh, D), P(X, hh, D));      // back wall
+      line(c, P(X, hh, 0), P(X, hh, D));       // floor
+      line(c, P(X, -hh, 0), P(X, -hh, D));     // ceiling
+    }
+    for (let i = 1; i < nY; i++) {
+      const Y = -hh + i * ty;
+      line(c, P(-hw, Y, D), P(hw, Y, D));      // back wall
+      line(c, P(-hw, Y, 0), P(-hw, Y, D));     // left
+      line(c, P(hw, Y, 0), P(hw, Y, D));       // right
+    }
+    for (let j = 1; j < nZ; j++) {
+      const z = j * tz;
+      line(c, P(-hw, hh, z), P(hw, hh, z));    // floor
+      line(c, P(-hw, -hh, z), P(hw, -hh, z));  // ceiling
+      line(c, P(-hw, -hh, z), P(-hw, hh, z));  // left
+      line(c, P(hw, -hh, z), P(hw, hh, z));    // right
+    }
+  };
+  c.lineWidth = 1.6; c.strokeStyle = 'rgba(0,0,0,.85)'; grid(); c.stroke();
+  c.save(); c.translate(0.8, 0.8);
+  c.lineWidth = 0.8; c.strokeStyle = 'rgba(255,255,255,.045)'; grid(); c.stroke();
+  c.restore();
+
+  // Room corner edges
+  c.beginPath();
+  line(c, f00, b00); line(c, f10, b10); line(c, f11, b11); line(c, f01, b01);
+  c.rect(b00[0], b00[1], bw, bh);
+  c.lineWidth = 1; c.strokeStyle = 'rgba(255,255,255,.06)'; c.stroke();
+
+  // Inner shadow just inside the opening
+  const sh = frame * 0.6;
+  c.fillStyle = lin(c, [0, frame], [0, frame + sh], [[0, 'rgba(0,0,0,.7)'], [1, 'rgba(0,0,0,0)']]);
+  c.fillRect(frame, frame, 2 * hw, sh);
+  c.fillStyle = lin(c, [frame, 0], [frame + sh, 0], [[0, 'rgba(0,0,0,.6)'], [1, 'rgba(0,0,0,0)']]);
+  c.fillRect(frame, frame, sh, 2 * hh);
+  c.fillStyle = lin(c, [W - frame, 0], [W - frame - sh, 0], [[0, 'rgba(0,0,0,.6)'], [1, 'rgba(0,0,0,0)']]);
+  c.fillRect(W - frame - sh, frame, sh, 2 * hh);
+
+  // Frame bevel: a light lip on the inner edge
+  c.lineWidth = 2;
+  c.strokeStyle = 'rgba(255,255,255,.10)';
+  c.strokeRect(frame - 1, frame - 1, 2 * hw + 2, 2 * hh + 2);
+  c.lineWidth = 1;
+  c.strokeStyle = 'rgba(255,255,255,.05)';
+  c.strokeRect(0.5, 0.5, W - 1, H - 1);
+}
+
+// ---- Glossy sphere sprites ------------------------------------------------
+// Each material is shaded once, pixel by pixel, then reused for every ball.
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+function sphereSprite(shade) {
+  const S = 512, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d'), img = g.createImageData(S, S), h = S / 2, edge = 1.5 / h;
+  for (let j = 0; j < S; j++) {
+    for (let i = 0; i < S; i++) {
+      const x = (i + .5 - h) / h, y = (j + .5 - h) / h, d = Math.hypot(x, y);
+      if (d > 1) continue;
+      const z = Math.sqrt(1 - d * d);
+      // Normal (x, y, z) and mirror reflection of the view direction
+      const col = shade(x, y, z, 2 * z * x, 2 * z * y, 2 * z * z - 1);
+      const p = (j * S + i) * 4;
+      img.data[p] = col[0]; img.data[p + 1] = col[1]; img.data[p + 2] = col[2];
+      img.data[p + 3] = 255 * clamp((1 - d) / edge, 0, 1);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+// A soft light source, seen in the reflection
+function spot(rx, ry, rz, lx, ly, lz, tight, soft) {
+  const n = Math.hypot(lx, ly, lz);
+  const d = (rx * lx + ry * ly + rz * lz) / n;
+  return smooth(tight - soft, tight + soft, d);
+}
+
+const MATERIALS = [
+  // Polished silver: mostly reflection (bright ceiling, dark horizon, lit floor)
+  (x, y, z, rx, ry, rz) => {
+    const up = -ry;
+    // One continuous gradient, so the ball does not look split in two
+    let v = 100 + 135 * smooth(-.15, .9, up) + 75 * smooth(.15, .95, -up);
+    v -= 28 * Math.exp(-(((up + .15 + .12 * rx * rx) / .24) ** 2)); // soft horizon
+    v += 190 * spot(rx, ry, rz, -.55, -.6, .55, .955, .025); // key light
+    v += 90 * spot(rx, ry, rz, .75, -.25, .1, .93, .05);     // side strip
+    v *= .78 + .22 * smooth(0, .45, z);                      // edge falloff
+    return [clamp(v * .98, 0, 255), clamp(v, 0, 255), clamp(v * 1.05, 0, 255)];
+  },
+  // Glossy pink: coloured body with a sharp highlight
+  (x, y, z, rx, ry, rz) => {
+    const lit = Math.max(0, (-x * .5 - y * .65 + z * .57));
+    const k = .38 + .72 * lit;
+    const hi = 215 * spot(rx, ry, rz, -.55, -.6, .55, .965, .025)
+             + 55 * spot(rx, ry, rz, .3, .85, .2, .86, .12);
+    return [clamp(255 * k + hi, 0, 255), clamp(4 * k + hi * .85, 0, 255), clamp(122 * k + hi * .9, 0, 255)];
+  }
+];
+
+// ---- Other shapes ----------------------------------------------------------
+// Points of each outline, in a -1..1 box
+const polar = (n, rad, start = -Math.PI / 2) => Array.from({ length: n }, (_, i) => {
+  const a = start + i * 2 * Math.PI / n, r = typeof rad === 'function' ? rad(i) : rad;
+  return [Math.cos(a) * r, Math.sin(a) * r];
+});
+const OUTLINES = [
+  null,                                                        // sphere
+  [[0, -.98], [.98, .74], [-.98, .74]],                        // triangle
+  [[-.8, -.8], [.8, -.8], [.8, .8], [-.8, .8]],                // square
+  [[0, -1], [.74, 0], [0, 1], [-.74, 0]],                      // diamond
+  polar(10, i => i % 2 ? .52 : 1.08),                          // star
+  polar(6, 1),                                                 // hexagon
+  Array.from({ length: 60 }, (_, i) => {                       // heart
+    const t = i / 60 * 2 * Math.PI;
+    return [Math.sin(t) ** 3,
+      -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t) + 2.5) / 16];
+  })
+];
+
+// Inflate a flat outline into a puffy 3D height field, then light it
+// with the same material as the spheres
+function shapeSprites(pts) {
+  const S = 220, h = S / 2, scale = h * .84;  // leaves a margin round the star
+  const mask = document.createElement('canvas');
+  mask.width = mask.height = S;
+  const m = mask.getContext('2d');
+  m.beginPath();
+  pts.forEach(([x, y], i) => m[i ? 'lineTo' : 'moveTo'](h + x * scale, h + y * scale));
+  m.closePath();
+  m.lineJoin = 'round'; m.lineWidth = S * .06;                 // rounded corners
+  m.fillStyle = m.strokeStyle = '#000';
+  m.fill(); m.stroke();
+  const alpha = m.getImageData(0, 0, S, S).data;
+
+  // Distance of every inside pixel from the edge
+  const dist = new Float32Array(S * S);
+  for (let p = 0; p < S * S; p++) dist[p] = alpha[p * 4 + 3] > 127 ? 1e9 : 0;
+  const relax = (p, q, w) => { if (dist[q] + w < dist[p]) dist[p] = dist[q] + w; };
+  for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+    const p = y * S + x;
+    relax(p, p - 1, 1); relax(p, p - S, 1); relax(p, p - S - 1, 1.41); relax(p, p - S + 1, 1.41);
+  }
+  for (let y = S - 2; y > 0; y--) for (let x = S - 2; x > 0; x--) {
+    const p = y * S + x;
+    relax(p, p + 1, 1); relax(p, p + S, 1); relax(p, p + S + 1, 1.41); relax(p, p + S - 1, 1.41);
+  }
+  const max = dist.reduce((a, v) => Math.max(a, v), 0);
+  let height = dist.map(d => max * Math.sqrt(1 - (1 - d / max) ** 2));
+  // Blur away the creases
+  for (let pass = 0; pass < 90; pass++) {
+    const next = height.slice();
+    for (let y = 2; y < S - 2; y++) for (let x = 2; x < S - 2; x++) {
+      const p = y * S + x;
+      if (dist[p]) next[p] = (height[p - 2] + height[p + 2] + height[p - 2 * S] + height[p + 2 * S] + height[p]) / 5;
+    }
+    height = next;
+  }
+
+  return MATERIALS.map(shade => {
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d'), img = g.createImageData(S, S);
+    for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+      const p = y * S + x, a = alpha[p * 4 + 3];
+      if (!a) continue;
+      let nx = (height[p - 1] - height[p + 1]) / 2, ny = (height[p - S] - height[p + S]) / 2, nz = 1;
+      const n = Math.hypot(nx, ny, nz);
+      nx /= n; ny /= n; nz /= n;
+      const col = shade(nx, ny, nz, 2 * nz * nx, 2 * nz * ny, 2 * nz * nz - 1);
+      img.data.set([col[0], col[1], col[2], a], p * 4);
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  });
+}
+
+// Dark cut-out of a sprite, used to fade far shapes into the room
+function silhouette(sprite) {
+  const c = document.createElement('canvas');
+  c.width = c.height = sprite.width;
+  const g = c.getContext('2d');
+  g.drawImage(sprite, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = '#0c0c0c';
+  g.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+
+const SPRITES = OUTLINES.map(pts => pts ? shapeSprites(pts) : MATERIALS.map(sphereSprite));
+const SHADOWS = SPRITES.map(s => silhouette(s[0]));
+
+// Any shape except the current one
+const otherShape = cur => (cur + 1 + Math.floor(Math.random() * (SPRITES.length - 1))) % SPRITES.length;
+
+// ---- Balls ---------------------------------------------------------------
+const rand = (a, b) => a + Math.random() * (b - a);
+
+const balls = [];
+const held = new Map();            // pointerId -> grab
+let sr, G;
+layout();
+G = hh * 2.8;                      // gravity
+
+// How hard a ball springs off the floor on its own, so it never stops hopping
+const hopSpeed = () => Math.sqrt(2 * G * 2 * hh * rand(.09, .3));
+
+sr = Math.sqrt((2 * hw / FW) * (2 * hh / FH)) * 0.85;
+// Start with half of the Figma circles
+ORIGINAL.filter((_, i) => i % 2 === 0).forEach(([x, y, d, c]) => {
+  const R = d / 2 * sr;
+  balls.push({
+    X: -hw + (x + d/2) / FW * 2 * hw,
+    Y: -hh + (y + d/2) / FH * 2 * hh,
+    z: rand(R, D - R),
+    R, target: R,
+    vx: rand(-220, 220) * sr, vy: 0, vz: rand(-220, 220) * sr,
+    hop: hopSpeed(),
+    color: c === 1 ? PINK : SILVER,
+    shape: 0
+  });
+});
+
+addEventListener('resize', () => {
+  const ohw = hw, ohh = hh, oD = D;
+  layout();
+  const kx = hw / ohw, ky = hh / ohh, kz = D / oD, kr = Math.min(kx, ky);
+  sr *= kr; G = hh * 2.8;
+  balls.forEach(b => {
+    b.X *= kx; b.Y *= ky; b.z *= kz;
+    b.R *= kr; b.target *= kr; b.vx *= kx; b.vy *= ky; b.vz *= kz; b.hop *= ky;
+  });
+});
+
+// ---- Touch: every touch reshapes and clones; drag holds and throws ----------
+function clone(b) {
+  b.shape = otherShape(b.shape);
+  if (balls.length >= MAX_BALLS) return;
+  const side = Math.random() < .5 ? -1 : 1;
+  const vx = side * rand(200, 380) * sr, vy = -rand(.5, .8) * hopSpeed(), vz = rand(-150, 150) * sr;
+  if (!b.held) { b.vx = -vx; b.vy = vy; b.vz = -vz; }
+  balls.push({ X: b.X, Y: b.Y, z: b.z, R: 0, target: b.target, vx, vy, vz,
+               hop: hopSpeed(), color: b.color, shape: b.shape, ghost: 0.4 });
+}
+
+function ballAt(x, y) {
+  // Nearest to the viewer first
+  const order = [...balls].sort((a, b) => a.z - b.z);
+  for (const b of order) {
+    const [px, py, s] = P(b.X, b.Y, b.z);
+    if (Math.hypot(px - x, py - y) <= Math.max(b.R * s, 14)) return b;
+  }
+  return null;
+}
+
+canvas.addEventListener('pointerdown', e => {
+  const b = ballAt(e.clientX, e.clientY);
+  if (!b || b.held) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  const [px, py] = P(b.X, b.Y, b.z);
+  held.set(e.pointerId, {
+    b, dx: px - e.clientX, dy: py - e.clientY,
+    x0: e.clientX, y0: e.clientY, t0: e.timeStamp, dragged: false,
+    trail: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }]
+  });
+  b.held = true; b.vx = b.vy = b.vz = 0;
+  clone(b);
+  canvas.style.cursor = 'grabbing';
+  document.getElementById('hint').style.opacity = 0;
+});
+
+canvas.addEventListener('pointermove', e => {
+  const g = held.get(e.pointerId);
+  if (!g) { canvas.style.cursor = ballAt(e.clientX, e.clientY) ? 'grab' : 'default'; return; }
+  if (Math.hypot(e.clientX - g.x0, e.clientY - g.y0) > 6) g.dragged = true;
+  g.trail.push({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+  while (g.trail.length > 2 && e.timeStamp - g.trail[0].t > 90) g.trail.shift();
+  if (!g.dragged) return;
+  const b = g.b, s = P(0, 0, b.z)[2];
+  b.X = clamp((e.clientX + g.dx - cx) / s, -hw + b.R, hw - b.R);
+  b.Y = clamp((e.clientY + g.dy - cy) / s, -hh + b.R, hh - b.R);
+});
+
+// Velocity of the hand over the last few milliseconds
+function handVelocity(g, now) {
+  const a = g.trail[0], z = g.trail[g.trail.length - 1];
+  if (now - z.t > 80) return [0, 0];           // hand stopped before letting go
+  const dt = Math.max(16, z.t - a.t) / 1000, s = P(0, 0, g.b.z)[2];
+  const max = hh * 9;
+  return [clamp((z.x - a.x) / dt / s, -max, max), clamp((z.y - a.y) / dt / s, -max, max)];
+}
+
+function release(e, cancelled) {
+  const g = held.get(e.pointerId);
+  if (!g) return;
+  held.delete(e.pointerId);
+  const b = g.b;
+  b.held = false;
+  canvas.style.cursor = 'default';
+  if (cancelled) return;
+  const [vx, vy] = handVelocity(g, e.timeStamp);
+  b.vx = vx; b.vy = vy;
+  b.vz = 0;                                    // stays in line with the spikes
+}
+canvas.addEventListener('pointerup', e => release(e, false));
+canvas.addEventListener('pointercancel', e => release(e, true));
+
+// Toggle between silver and pink with a short cross-fade.
+// A brief cooldown stops balls pressed together from flickering.
+function flip(b) {
+  if (b.cool > 0) return;
+  b.prev = b.color;
+  b.color = b.color === SILVER ? PINK : SILVER;
+  b.fade = 0;
+  b.cool = 0.25;
+}
+
+// ---- Spike cluster hanging from the ceiling --------------------------------
+const spike = () => {
+  const r = Math.min(hw, hh) * .54;                // reach of the tips
+  return { X: 0, Y: -hh + r * 1.1, z: D / 2, r };
+};
+
+// Directions spread evenly over a sphere
+const NEEDLES = Array.from({ length: 46 }, (_, i) => {
+  const y = 1 - 2 * (i + .5) / 46, q = Math.sqrt(1 - y * y), a = i * 2.39996;
+  return [Math.cos(a) * q, y, Math.sin(a) * q];
+});
+
+function drawSpike() {
+  const S = spike(), [x, y, s] = P(S.X, S.Y, S.z), core = S.r * .42 * s;
+  // Rod to the ceiling
+  const [tx, ty] = P(0, -hh, S.z);
+  ctx.lineWidth = core * .3; ctx.strokeStyle = '#6d7076';
+  ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(x, y); ctx.stroke();
+
+  const needle = ([dx, dy, dz]) => {
+    const [ex, ey] = P(S.X + dx * S.r, S.Y + dy * S.r, S.z + dz * S.r);
+    const len = Math.hypot(ex - x, ey - y) || 1;
+    const px = -(ey - y) / len * core * .22, py = (ex - x) / len * core * .22;
+    const light = Math.round(130 - dx * 45 - dy * 65 - dz * 40);
+    // Two halves, one lit and one shaded
+    [[px, py, 40], [-px, -py, -40]].forEach(([ox, oy, k]) => {
+      const v = Math.max(35, Math.min(245, light + k));
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(x + ox, y + oy); ctx.lineTo(ex, ey);
+      ctx.closePath();
+      ctx.fillStyle = `rgb(${v},${v},${v + 6})`;
+      ctx.fill();
+    });
+  };
+  const order = [...NEEDLES].sort((a, b) => b[2] - a[2]);
+  order.filter(n => n[2] > 0).forEach(needle);     // behind the core
+  ctx.drawImage(SPRITES[0][SILVER], x - core, y - core, 2 * core, 2 * core);
+  order.filter(n => n[2] <= 0).forEach(needle);    // in front
+}
+
+// ---- Popping ---------------------------------------------------------------
+const bits = [], flashes = [];
+
+function pop(i) {
+  const b = balls[i];
+  balls.splice(i, 1);
+  for (const [id, g] of held) if (g.b === b) held.delete(id);
+  const color = b.color === PINK ? '#ff2a8d' : '#d3d6de';
+  flashes.push({ X: b.X, Y: b.Y, z: b.z, R: b.R, color, age: 0 });
+  for (let n = 0; n < 26; n++) {
+    const a = rand(0, Math.PI * 2), v = rand(2, 9) * b.R;
+    bits.push({ X: b.X, Y: b.Y, z: b.z + rand(-b.R, b.R) * .5,
+      vx: Math.cos(a) * v, vy: Math.sin(a) * v - b.R * 2,
+      size: rand(.08, .22) * b.R, turn: a, spin: rand(-12, 12),
+      color, life: rand(.7, 1.3) });
+  }
+}
+
+function stepPopping(dt) {
+  const S = spike();
+  for (let i = balls.length - 1; i >= 0; i--) {
+    const b = balls[i];
+    if (b.ghost > 0) continue;
+    if (Math.hypot(b.X - S.X, b.Y - S.Y, b.z - S.z) < S.r * .9 + b.R * .8) pop(i);
+  }
+  for (const p of bits) {
+    p.vy += G * .6 * dt; p.vx *= 1 - dt; p.turn += p.spin * dt; p.life -= dt;
+    p.X += p.vx * dt; p.Y = Math.min(hh, p.Y + p.vy * dt);
+  }
+  for (const f of flashes) f.age += dt;
+  while (bits.length && bits[0].life <= 0) bits.shift();
+  while (flashes.length && flashes[0].age > .25) flashes.shift();
+}
+
+function drawPopping() {
+  for (const f of flashes) {
+    const [x, y, s] = P(f.X, f.Y, f.z), t = f.age / .25;
+    ctx.globalAlpha = Math.max(0, 1 - t);
+    ctx.lineWidth = 3; ctx.strokeStyle = f.color;
+    ctx.beginPath(); ctx.arc(x, y, f.R * s * (1 + t), 0, Math.PI * 2); ctx.stroke();
+  }
+  for (const p of bits) {
+    if (p.life <= 0) continue;
+    const [x, y, s] = P(p.X, p.Y, p.z), r = p.size * s;
+    ctx.globalAlpha = Math.min(1, p.life * 2);
+    ctx.fillStyle = p.color;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(p.turn);
+    ctx.beginPath(); ctx.moveTo(-r, -r * .4); ctx.lineTo(r, 0); ctx.lineTo(-r * .3, r * .7); ctx.fill();
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// When the last balloon pops, a new batch drops in
+let emptyFor = 0;
+function refill(dt) {
+  emptyFor = balls.length ? 0 : emptyFor + dt;
+  if (emptyFor < 1.5) return;
+  emptyFor = 0;
+  for (let i = 0; i < 12; i++) {
+    const R = rand(60, 130) * sr, side = i % 2 ? 1 : -1;
+    balls.push({ X: side * rand(.4, .85) * hw, Y: rand(-.2, .4) * hh, z: rand(R, D - R),
+      R: 0, target: R, vx: rand(-150, 150) * sr, vy: 0, vz: rand(-150, 150) * sr,
+      hop: hopSpeed(), color: i % 2, shape: 0 });
+  }
+}
+
+// ---- Physics -------------------------------------------------------------
+const WALL = .75, FLOOR = .73, HIT = .86;
+
+function step(dt) {
+  // A held ball carries the hand's speed, so it can knock others away
+  const now = performance.now();
+  for (const g of held.values()) {
+    [g.b.vx, g.b.vy] = g.dragged ? handVelocity(g, now) : [0, 0];
+    // A dragged balloon moves to the depth of the spikes, so aiming works
+    if (g.dragged) g.b.z += (spike().z - g.b.z) * Math.min(1, dt * 10);
+  }
+  for (const b of balls) {
+    if (b.R < b.target) b.R = Math.min(b.target, b.R + b.target * dt * 4);
+    else if (b.R > b.target) b.R = Math.max(b.target, b.R - b.target * dt * 3);
+    if (b.ghost > 0) b.ghost -= dt;
+    if (b.cool > 0) b.cool -= dt;
+    if (b.fade < 1) b.fade = Math.min(1, b.fade + dt / 0.18);
+    if (b.held) continue;
+    b.vy += G * dt;
+    b.X += b.vx * dt; b.Y += b.vy * dt; b.z += b.vz * dt;
+    // Six walls (the front is invisible glass)
+    const R = b.R;
+    if (b.X - R < -hw) { b.X = -hw + R; b.vx =  Math.abs(b.vx) * WALL; }
+    if (b.X + R >  hw) { b.X =  hw - R; b.vx = -Math.abs(b.vx) * WALL; }
+    if (b.z - R < 0)   { b.z = R;       b.vz =  Math.abs(b.vz) * WALL; }
+    if (b.z + R > D)   { b.z = D - R;   b.vz = -Math.abs(b.vz) * WALL; }
+    if (b.Y - R < -hh) { b.Y = -hh + R; b.vy =  Math.abs(b.vy) * WALL; }
+    if (b.Y + R >  hh && b.vy > 0) {
+      b.Y = hh - R;
+      b.vy = -Math.max(b.vy * FLOOR, b.hop);
+      b.vx = b.vx * .97 + rand(-25, 25) * sr;
+      b.vz = b.vz * .97 + rand(-25, 25) * sr;
+    } else if (b.Y + R > hh) {
+      b.Y = hh - R;
+    }
+  }
+  // Sphere-sphere collisions (mass ~ volume; a held ball is immovable)
+  for (let i = 0; i < balls.length; i++) {
+    const a = balls[i];
+    for (let j = i + 1; j < balls.length; j++) {
+      const b = balls[j];
+      if (a.ghost > 0 || b.ghost > 0 || (a.held && b.held)) continue;
+      const dx = b.X - a.X, dy = b.Y - a.Y, dz = b.z - a.z;
+      const dist = Math.hypot(dx, dy, dz), min = a.R + b.R;
+      if (dist >= min || dist === 0) continue;
+      const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+      const ia = a.held ? 0 : 1 / a.R ** 3, ib = b.held ? 0 : 1 / b.R ** 3, it = ia + ib;
+      const overlap = min - dist;
+      a.X -= nx * overlap * ia / it; a.Y -= ny * overlap * ia / it; a.z -= nz * overlap * ia / it;
+      b.X += nx * overlap * ib / it; b.Y += ny * overlap * ib / it; b.z += nz * overlap * ib / it;
+      const rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny + (a.vz - b.vz) * nz;
+      if (rel <= 0) continue;
+      const imp = (1 + HIT) * rel / it;
+      a.vx -= imp * ia * nx; a.vy -= imp * ia * ny; a.vz -= imp * ia * nz;
+      b.vx += imp * ib * nx; b.vy += imp * ib * ny; b.vz += imp * ib * nz;
+      flip(a); flip(b);
+    }
+  }
+}
+
+
+function draw() {
+  ctx.drawImage(roomLayer, 0, 0, W, H);
+
+  // Far balls first; the spikes sit among them by depth
+  const spikeZ = spike().z;
+  let spikeDrawn = false;
+  const order = [...balls].sort((a, b) => b.z - a.z);
+
+  // Shadows on the floor under each ball
+  for (const b of order) {
+    if (b.R <= 0) continue;
+    const [fx, fy, s] = P(b.X, hh, b.z);
+    const height = Math.max(0, (hh - b.Y - b.R) / (2 * hh));  // 0 = touching floor
+    const alpha = 0.7 * (1 - Math.min(1, height * 1.3));
+    if (alpha <= 0.01) continue;
+    const rx = b.R * s * (1.15 + height * 0.6);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, `rgba(0,0,0,${alpha})`);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.translate(fx, fy); ctx.scale(1, 0.28);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, rx, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  for (const b of order) {
+    if (b.R <= 0) continue;
+    if (!spikeDrawn && b.z <= spikeZ) { drawSpike(); spikeDrawn = true; }
+    const [x, y, s] = P(b.X, b.Y, b.z);
+    const r = b.R * s;
+    if (b.fade < 1) {
+      ctx.drawImage(SPRITES[b.shape][b.prev], x - r, y - r, 2 * r, 2 * r);
+      ctx.globalAlpha = b.fade;
+    }
+    ctx.drawImage(SPRITES[b.shape][b.color], x - r, y - r, 2 * r, 2 * r);
+    ctx.globalAlpha = 1;
+    // Atmospheric depth: farther shapes sink into the dark
+    ctx.globalAlpha = 0.38 * (b.z / D);
+    ctx.drawImage(SHADOWS[b.shape], x - r, y - r, 2 * r, 2 * r);
+    ctx.globalAlpha = 1;
+  }
+  if (!spikeDrawn) drawSpike();
+  drawPopping();
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000);
+  last = now;
+  for (let s = 0; s < 4; s++) step(dt / 4);
+  stepPopping(dt);
+  refill(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

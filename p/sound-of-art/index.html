@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wood Mosaic</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* VOICE: quiet gallery, one object on the wall, nothing competing with it.
+   IDEA: a wall of hand-cut, painted wood blocks that turn over to show the next portrait.
+   PICTURE: the mosaic itself, as large as the screen allows; it is the whole page.
+   COLOUR and TYPE: dark walnut wall #15110d, raw wood #b08a5e as accent; Instrument Serif titles, IBM Plex Mono notes (as in the Figma file).
+   LAYOUT: mosaic centred; museum label bottom-left, artwork dots bottom-right; stacks under 600px. */
+:root{color-scheme:dark;--bg:#15110d;--ink:#efe6d8;--muted:#9b8c79;--wood:#b08a5e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 90% at 50% 40%,#231b14 0%,var(--bg) 70%);color:var(--ink);font:16px/1.5 "IBM Plex Mono",ui-monospace,monospace;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage{position:fixed;inset:0;display:grid;place-items:center;padding:80px 24px 112px}
+canvas{display:block;cursor:grab;border-radius:3px;box-shadow:0 30px 80px rgba(0,0,0,.55),0 2px 0 rgba(255,255,255,.04) inset}
+canvas.drag{cursor:grabbing}
+.label{position:fixed;left:max(4vw,20px);bottom:28px;max-width:min(520px,60vw);transition:opacity .35s}
+.label h1{font:400 clamp(32px,4.2vw,48px)/1.05 "Instrument Serif",Georgia,serif;margin:0 0 6px;text-wrap:balance}
+.label p{margin:0;font-size:13px;color:var(--muted)}
+.hint{position:fixed;top:22px;left:0;right:0;text-align:center;font-size:13px;color:var(--muted);transition:opacity .6s;pointer-events:none}
+.snd{position:fixed;top:12px;right:14px;z-index:2;min-height:44px;padding:0 12px;border:0;background:none;color:var(--muted);font:13px "IBM Plex Mono",monospace;cursor:pointer}
+.snd:hover{color:var(--ink)}.snd:focus-visible{outline:2px solid var(--wood);border-radius:6px}
+.brush{position:fixed;right:max(4vw,20px);bottom:84px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.brush p{margin:0;font-size:13px;color:var(--muted)}
+.brush div{display:flex;gap:8px}
+.brush button{width:48px;height:48px;padding:3px;border:1px solid transparent;border-radius:4px;background:none;cursor:pointer;opacity:.55;transition:opacity .2s,border-color .2s}
+.brush button:hover{opacity:.9}
+.brush button[aria-pressed=true]{opacity:1;border-color:var(--wood)}
+.brush button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.brush canvas{width:100%;height:100%;box-shadow:none;cursor:pointer;border-radius:2px}
+.dots{position:fixed;right:max(4vw,20px);bottom:28px;display:flex;gap:4px}
+.dots button{width:44px;height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center;padding:0}
+.dots button::before{content:"";width:12px;height:12px;border-radius:2px;background:#3a2f25;box-shadow:inset 0 -3px 0 rgba(0,0,0,.35);transition:background .3s,transform .3s}
+.dots button[aria-current=true]::before{background:var(--wood);transform:rotate(45deg)}
+.dots button:focus-visible{outline:2px solid var(--wood);outline-offset:-6px;border-radius:6px}
+@media(max-width:600px){.brush{left:20px;right:auto;bottom:150px;align-items:flex-start}.stage{padding:64px 12px 240px}.label{right:20px;max-width:none;bottom:84px}.dots{left:12px;right:auto;bottom:24px}}
+</style>
+</head>
+<body>
+<p class="hint" id="hint">Move to paint and play · Drag to turn the wall<br><span dir="rtl">העבירו עכבר כדי לצבוע ולנגן, גררו כדי להחליף יצירה</span></p>
+<button type="button" class="snd" id="snd">Click for sound</button>
+<div class="stage"><canvas id="c" aria-label="Wood block mosaic. Drag horizontally, or use the arrow keys, to turn to the next portrait." tabindex="0"></canvas></div>
+<div class="label" id="label"><h1 id="title">Mona Lisa</h1><p id="meta">Leonardo da Vinci · c. 1503–1519</p></div>
+<div class="brush"><p>Paint with</p><div id="brush" role="group" aria-label="Paint with"></div></div>
+<nav class="dots" id="dots" aria-label="Artworks"></nav>
+<script>
+{
+const DATA={"mona":["898e57848a56868b56868b568a915b8c935d8a915c888d55878c52899058878d578d905b918a527056285933154f2d164a2c1d46281d402318563f26797848858d55848d5a868e5a838b5981875080844e868c58","8e91598b8f5a8b905b8c905c90945f90965e8e945b8f955b93975690945a91965e8c854d6a4e21694114744b1c5b391c4e311d3d251a341f19381b12381e14655d388a925988925d868e59848b55828956838c58","929765919762929560929765959a6694986291955d95995d96995c959b6591915e684b24724c1e8d65268b64277650215e3d1e492b1b351f19271717251214230f1468613c939b608b9562878f5c878e5a868e5b","90976594986098975d9a9c649b9f67989a63959861999b619b9f6999a07276643b865f27bd9748d2ab53cea74ebb943d9c732c66401e41271b2c191a2312191f0e1824151a7f7f4e909b668e99698f98648d945c","9ba0669d9e639e9e64a0a167a0a1659e9f679fa0659fa0639fa67487845c684822c39b47e3bd67e9c164e7bf60dbb352c39a3f9269255c381b371e182411161e101a150816483d2c949e69909968919a68969f69","a5ab76a6a970a6a76ea5a568a1a269a1a570a0a3699fa26da2a679695537704b24cfa751e4ba62e4b95de5bc5cdbb354c59c42a17829754e1f492a1b2f16191e101b180b181f13187e835789925d90976290955d","adaf78a6a96eadae71a9aa70a0a16ca4a772a5a469abac70968b55532f1f825c2bcda552dbb05bdeb259dcb45bd5ad54c19844b389389c732e6c47232e161a23111b1b0c191307154e5239767e4a7b7f4c7c8755","98945690905294995fa2a571a9ab7aacae79b0b175b6b572816c3e401d1f906b37cea554d4aa56dcb35bd8b058c49a47bf9746bb9242a88039755026321a1c1e0f1e1d101e170a193c3a2d5c643c686d41717d52","7976467776456e754c777d4f929664abaf79b2b179a4a56c6a58384725247a54339e73389d7235cda049a77c39855b2795692f7b53296e48246d4723391e1c2312221d10211d0e1d312c2a4b563a57634160704a","716e446164416364437574477d8457a3a7719496679297666048334923217c55339b70388e5f2bc69946946933a87c389e7130835a2b9c74378e65303f221f2914231b0f211e0f1f2d262846513945533e4e6248","66643e565b3c5a5e3d5d613d686a437d754463644073744c5d402c3c1719a77b3bd1a751c89c49d1a54da97f39c59945d4a950d0a44cc6994389602c341b1b2313211b111f1f111d271f23404a35485439536444","595b3b5257394f5639494f384d4d35575036585537544d355637273e171a966a33deb15ad7ad5ad4ab58b38b44cca04ce2b45cd8aa51ae80376d46222e181b2815212516211e1221271d22545a3f5b6341616d49","5d6141595e3e50563a4a4f37505037504b3449473341372d4925213c161b754d2ad4a451cb9f4dcba0539f753abd9148d5a852bd91458f66305a361e2e171b2916212616231b1222231820373a2e4349374e5740","50503554593e565a3d4f533c535238514e344847343e352c3e222036151d573021b1813dcda048a477396e4525ac8240bf9446a57c3982582955321d2f171827161f2416221c14232116223231293b4133394133","56543c50533c51513a504e38534e384e4a32464631413b2d402524451c1e472320a27337b78a3eb8863c926430906530ad833da57c3a7f562a512f1e2e16192a171e2516201c112121162336322b444a35414b38","56513b4e4b354a49354a49364b49364c4b354d4f374d4731492b263f181d33151d6e4629c09446bf9042a172349f7536aa813d9067316a432448281c2d171b2a182024141f190f1f2417233c342a474b35464d37","4c44314d46314b48354c4e3b50533d52553c58593e5b52364b30263d1b1e411b1c36171c77502ad4a650ca9f4ca47a39885f2d6b422158341f3b201a2b161a27151e24141e1e121d2418223d31274c533951543a","4b4a364744314644314b4a354c4e3b515740606447636243492e27431c1e3c171b2e141c331a1b714d2c875d2d6f49275c382050301f41281f3c231d2f191928151b26171e1d131d2117212d2727454e3a494c38","4b51414a51404e5543555c455b634b666d506b7152696f4e4b382d39191f38171c2f141c2e181c321c1e5b39235838244c2f22472c1f4f32215538204a2e1b2f181924131b1e131c22161e2420243c4533404b34","555e4d585f495d654f5f6b56616b54667158686f51676c4b5149383e1d21411c1f36191b331e1e36201e7c5c31906d37714f26694722704d247c5a2966421e3d1d1628131822131c27171d2419203f43314c563b","63613e5e593b5a553b59583f62654d63654963664a5d5d3c4a402f3b1c2139191d361a1c35201e40261e7c5d2faf8c449f7a37916c2f9571309c7934886024512b16341919311b1c39211b1c101c2924213a3929","705d2b614c295d4b2a57462946352a4f3f294b3f294135233a2a2333192234171d391d1e4e3221826030ae8c44bc9647b99346b49143b99646b99541a980316c401c48231c4c2b1e43281f25152122151f2f2520","64492460462368532a5542283d2c223729214636273a2c242c1b233618203f1d1f623d20a37c36c4a04bd4b059d4ac51cda84dd0ad54d3b057cba74bbb933a7a4e20522a1a5f3a1f43291e301b202d18212e1b1d","6c5029775c2b715728513a244b36233c2c21453224402a20281825351a2353291da57831d3af56dfbb61e4be61e3bd5fddb756e0ba5fdfb95cd3ac4dbc92387d4d1e5f321a5e391d381f1b331b1d381c1f2c131a","775c2a8162296e4d225e3f22594024553c235437223822202a17234923207e481eca9f47e3bd60eac468eac363e5be5de4bd5ae9c265e2bb5dd6b050bb91367e4b1b60311956341d29171c341b1d52302049291e","92752e8d702c7c6026624921674d23613e1f341f22251521391d20784621a67028dcb451e8c362ecc869ebc567e6c163e8c060ebc466e1ba5bd4ae4fb88d347e481764351a52331c472e1e634120734f25644121","7958308c6f308767277857236c47223922232a1b262f1b234e2d21ab7931d3a748e7c25deac563eac668ebc76cedca70ecc66aeac669e6c161d7b14fb487307d491a663e1d754f23926b2b9b74308c6830725229","6a43307d562a7b512397702961422a21172a301e272f1a24643d24c5973de8c35ceac561e7c263e6c164efcc71f3d17af0cf76edca71ecc76bdbb450b3842b885c2380592aa07a35906b2b6542214f3226351f20"],"pearl":["26231827241b27241b28251d27251a242116221e14242016231d1220190b231c0f241e13251f14231b0f1d150b362f23a89471aa9069dbc292f9deacbea67d473e2c282015251c0e251d10251d14251e13232014","27241e2a271e29261d29271f29261f29251e29251e28241b262217262219242017201b122622173730246c6555b6a586e3cb9dd2b88cccb48ad4bc92d6b98d877250403621292214262015262016272218272319","2d2b212a27202b28202b28212a27222a272028261e29251d28241a252119231e135050498b8c8aa1a5a8a1adb799a9b587979fa8ab9ec8b48eb6a078ab956ea68c665e5136362e1c262014262014292218272117","2b28202b28212c29202e2b212c29212c292129251d2723182622192621186a6a66b5c1c9bdc6cfb0bdc796adc091aabe839eb56586a36c8190a6987f9e89668673547b6645453922282014271f15282116261e14","29261e2b28212d2a222d2b212c29202b281f2a261d2521162520155a5956b5c0cab7c3ceb5bec7a9b8c590acc48ba5bc89a0b3889eb0677f95455768766f6174604187724f4e41292b2318271e13261e13271e13","28251c2b281f2d2a202e2b202b271e29261c2a281c2623193530279aa3a9aebac4aebcc7acb8c190a3b586a3bc8ea9c1859db28299ac63768744576a384d5f615b4aaa8e65675538312a1f22180e251b0f23190d","2d2a1f2e2a1f2c281d2d291e2c281d2b281c2b271c26221849443cbfb7b2d7c9bfbcbdbc9aacb9768ea364809a6689a66285a043657f3e5568374959405261424f5aa78e6b745d3b473f341d120b22160a22180b","2c2a1e2c281c2a261b2a261b2c281c2c291d2a261b221f15796856fcdac7f8d8c7edcdb9ceb8a48b90926075893d52653d5c742a4559385063394e603d4d5a394957928064735b35594f3f241d1823150a23180d","28241829251929261a2824182c271a2d291c2c281d292419a68d78f2d1baf0d0bbdfbfa9e3bda2cfac8f7a726c364654293b4b2942542d4659384d5e3b4f60364657837763785f385f523b25221f23140923160d","2923172822152923172824182a26182d271a2f2b1f2a26197e6c5aab9583dcbda7b4977dc5a189cba88cac8f745c4e4235434e2a4253233c4d203c51394e612f4457756e5f846a417765462f2e2c281c10251a0d","2a25192924172924182a25182924162c2618312c1e2d281ca68e7cc9aa98caab95c09e81c2ae9c685343856c5470564256483b3e4c582d404d253f5229455c23374868625591784e7a674541413f271d13271c0c","2925192a26182c271a2a2517261e112a24162e291c322e20d1afa1f8d0c1bb9a81cca488d5b096a0856fb2947b8c705a684d35554a3e3746523145552941561d3040615846af91637863404d4b4728201b241709","231e112a24182b271b2a25172921132821122a26182e2b1dceaa9be5bbac9d7c62c29c82e8bba3dfb79fbf9d847f644d694d37674c344c433c3a4a57273b4b222b325c503ab5986b7a644253514b2624241f1107","1e180d2721142824172a2519292215251e10282214272416b49786c5a08b795a42a58369e0bb9eccab8ea182696d523f6d503a694f38604733493f38262a2c2921174f4531b4986d8f7750645e4f32363b20140b","1f1a0e241f102a25172b2719272314262010261f12252014897260e8bba99c7e67b5977dd0ae91ba9a7d8e745c6f57466e553e664c365c463239291d2b1f142721184f432fc7a97aa28962867a64434b4e231a12","251e11261f0f2c26182d28192a25172922122922132a261a514737c38a77ad705ca67863ba9a81a4866b866d568268527a614b68533d56453534281e2e1f12231d114e432fdaba8aa28c68a091794c565b332f2e","262014271e122a23162a24142c24172b24142a23142d291c2f2a1cb89582c88d7ca3745fb3977f9b806791745996795c7d674d78685375695c372b2132241830281d4b3f2dd5b686a98f69b3a387575d61373d44","2922162b23162b25162b24152a23152a22142923152b271a28251874634fdcbba2ad937aa1866b977e6293795c836c526b583f6f5b458476698d847992887a837768635949bfa072b99b6ebeaa885d5e5c4a565e","2a25192a24162b26192822132820122922142922152924152d2a1d2b271b4e41316352404d3e2c7e6a549b8164a3917ac9c0aeded7c9d8d1c1a7a08e746d56625c4558523ebba177be9f71bca8835f5b536b777b","2622172823172c26192a24172822152922152921142822142b26192c261a282217282216201b0d504332e3d6c2f8f6ebddd6c3958e7b625c4845443044452f444532414131aa936ec0a073b29d786e67596f7b7e","251e13272014272216292418292316282113282114261f112720112923152c271a292418262013a9a396ece5d1ceb286aa90626d674f51503d47463346453043412e383628978465d5b484aa926c746a595f676c","221a0d221a0d251e12261f11272011272013272013282012251e0f271f13272014221c115e584edfd6c3c5a068cc9e5ca48d6169644e4d4b393d3a2c403e2d4642303c3929907e61e4c392a9916f6f7068666b6c","211a0f221a0f251f14241d11251f13272115261f11272013251d0f241b0e241b0e201a0e736650b99d6dc99e5ecba160a08a5e64614d484636413e2e42402e4745313a3929847358e5c495a7967776808098a095","1b160a211b0f252015252013252013272114251e11231c0f231b0c241a0d231a0f2c23169a8054c19b60bc9860b59661b295607c6f5049453244423041402f444130322f26666255c5c1a89aa39882929188928e","1e180c21190c261f11272113261e0f261d10241c0e241b0e241b0d241b0c20170b544732a88f649e8962a99064ca9f60cfa260a688575a51375d51334d463043422f302c24565f60aabcb59da99f6b7978626968","1f180e20180c241d10271e11251b0e23190c261c0f251d0e251d0d241b0c281d0f8270529e8e6da5926cbb9b64bb9b65b89968a98c5b665a41675737625436554b32373226535c5f8ea6ab8c9d9a31363a23221e","221c1021190e221a0d251c1024190d25190c251b0d251c0d261d0e251d0e2b21138c7d5eb19a73c6a067c19e64a48f65a28f6baa8f6183714b595038584e355b4e32534730494c46556063495154272829232320","22190f251b10261b0f261b0f22190b22190a231a0b231b0b261d0e241b0c3c301f9f8c6ac6a06bdfaa67b8976492805a98855e9b865c917c546056395047345249345d50374e452e231f181d1c1a211f1d1f1f1c"],"vangogh":["224b482b525326504e2d4f421846431143441549481b443e19444126483e1a4442374b4753503e555138655a3a7866367d62356b583c49403349372d462c2631333217363c1832352a312e1632361b2f34252d2c","21524a2e4d442a4d41204a4217484418463f17454214464119433e193f3d454a3957513567573063593174633c886f407d6a3e72633f635842564738453a2d463f30434b391e3c38222c341b32341832311b3431","334d4529433d30473c1a484112484416443e1a413c184240163e3d2f423a5450385b503059563663634184754d9a8557b79b69b49a67947f546c604758574057563b655e3d575a3c3139391f34352437351b3336","264841223d38293c371c42390e4a441749421b3f3c153f3f133e3b334a3e4c5141625e468075549a895ebca372cbb585d0bb8dcdb889c0ab7c96855c7167497b674278673f54593d4b4f3a22383c29383e1e373d","1e4538203f3a193a36163d3a14454112433f0f3f3e0f3f3f1c403f5963507e7459a58e67bba272c5ad7bccb786d0bc8dd0be94d3c298cebd92baa376948158676346404e3d34433745503a2a3c3b1e2c36252b2f","1d4836183d3b1e3735203935163a3b1b3f3b19423f10433e3b54487d775ca28c66b99f71c1a877c5b07fc8b483cfbb8ad3c193cfbe92cfba8cc0a578857554575a434843353a3430343c352d393220292d243434","29494230413b253b34323f32253d3826443a16423f15403f4a584e846f58b3926abca175bda579c7af7dceb37fcdb582ccb581c9b481cab27fb7a2757b6d51505440484b38403d32333531233631202a2923302b","1d49412c463f1c423b2b3e351d433c1e443e14404016403d4c594b907357bb9a6aa58c66b5916ac8a775caa977caac79c6ab77c4aa78c1a777b69a7191795c685f474e553f473f313c2e2924322e1a292a1c292c","254d4327433c1e403a113f3f1f433b27423c17434127493f6a605098795ab59a6a9e7b5e9b795c9c805fb69d71bd9f72bf9d70bea474b5966cb28a63a58364826a506c623e494a3735282622292b1b282a1b2c2c","264a4828474028423b1e4141193e3d243d381e433d334f4559524361504172654d886c5274624f6358487256468f6d53987a5da08e68b1906bb186639d7d5e726044685e3a4b46333424212531301f2a2d1c272b","2049462646401d3f3e21413d293f341d3d382140382147414a48393b4a3e493c36a27e5b967353774e3a7d503e61624d7c5f4a7a68519e8665a8836296785864593d786246a45f44563c301f31321e2e331b2d2d","2b483a1b43431b403d25453a2441371a3f3d1541432948465d513d665842715543c08c63be8a5da3795580644b907b57aa7d55a7835bb28760b5805da578537e5f3f82593fa6623f553c31162b32202f341b312f","1a443d1d3f3b29463a18454316424123413d1b4546324b467457406c56407e5f48c59161c3895acfa362917755a17d58bc9062c49e6cb7855fae724f92633e9e7a4f965c3a9f6d4d393b371d2b30262b2c1c302e","14424220433a23483d1b47431846431d433c1f49421b484559554666553f8f664ec59363b48659bd9059b17e519d694ea7664ca97759a16e4e965533965f3da06d499e61406b4c3c252f31282a2c272929273a35","174541204138214339254a3f12474413413e1e49431245423b463b625341906652ac825c9b7452a88657b58358ab7252a85f42a056358b4a2a7b412ba86443a960446b4d422238421d3239282e2f1e2e2d1f3b32","36483b1c483f26493f244c451a49481c444021443c15464221483c554b3c5d352a7b462f8b562fad804cb88b5daa7c5b9e60438f5031784a327b442b915b3a7f5b463f46411d3239212d30202e31182a2f1b2c2b","284f4d214b43234e44304c44234a472643411b484610484319453e5e3d29773b1e97511b94501a93561d9f6e3aa2744f8f553c7e58458a4e2f92421f9c643a777155403931382b2c212f311f2a2c21312e1f2c2f","1f4e4c154a481e4a4322483f204643264a4418484712454334403468321d62301f6e2b19822f177d3a1994531a9f602b8c5e3e895639853a1e853920875c417068533826243a24252a363328302f1e303220292b","2d4e482c493d344c3c264c442c4a411c4a42184a4812484439483644392e5b3224904a30a452379f6441924926994a1b904e2a8040247c351d84563c8b6f58615f513828263c25232a31312337362031341b2f32","214d41254e462b4e442a4d442a4e492249401f4e451f4f45224e3f234440623f27815b2a88562c9465379662378240257f331d70311f814f3a96775d79725e3e2d29312823352d292d292a3235342530321c3131","245147294f452b4f44224c49315049234843164a471e4a47144c4722403d61382181461b864a1c8c4519834e27713b266c32237c4936a38067a39d8654443a362824362d273834303428253a292530332f1f3035","2b4e402949432d4e47264f4b274e46304c44234a4517494421483e3a302f5c31217c391b7d44207a401d773e236f402e64493891826cb9bea450463f392823382b26312a272d3937312924322723332925382e2d","274c4c3b493c374e42364d442d4740294b452a4b432a4b3e443d353f29293f2e2a6b3523733924773a22733b25584333898972ccd2ba806b5e361b1a3830283f3028322e2c2d373b2c2824372623342e2735322b","314d4a364d3f364f462a4e4c2a504b374f432b503f3e453a41303145312c372b2b473a334b4f414a3d325242376f7761ced6bf9a8d7b442924322d272e2e293629252e3032272f33332f2a3e2f29372e273d2c2a","324f46204b4e26504f26524b2750482a4e4141463946312d413332473b34392a283e2e2c5c6550434a3f5d65509cb390a398854d302b372b253b332b41332b3a2d28303f3f252d30392b26452d274839304a322b","234b4f264d4c33544b3153522d534f3a48404c393031343239373244342e31252337252558514458796c66886c7c846c492b2737231f3a2e254e372f373c393e473e2f484738343049352c51362d44382f593c35","324b44294c472b534a33564e3b534b61483a453c313b372f3d4039443a37392b2838282a4b38325374754b6c6c452b253c252141352d42322a4e3d36354c45314741373f3c543c313b372e353c323b40354a352e","40544d30515128514a44513f344547605042564439353e37423a37463b384338342f2729392b28656d5e47464434252246342c433427393e30414c41382d2a3f2a2a3d312c463d334c3a2f4c40304d40324e3c31"],"scream":["797671827c73817a6f7c7c747075746e726d6e6f6c736d6a81736782715e806c538069428467407d69515a5c644953725e6686545969494d5e5b617453586a3a3b433837393b3a3c413e454b484f504e5b5c5f71","796b53756a5772695d71675b6a6255655e5356555557595b5c5a575c585857545759555858545a5354605857655b5e6f575b66545863545a6c4952634a536743464e3a373a3c3a3c4340474d4c5953535f525359","4d54614f515c53535d504f59504e5751515d52505c51515d5757645b5c6b60616f61626d5d5d635b5b615a5d65525963545a63525a65474f5d4c5866535c6d494d553b383c3b3a3b423f47504e55514d4e4a4d46","5d62705c5f6e5a5c6c5a5d6a5b5e6a5a5e6c595e6b5a606b5b5f685b5e6656595c52555754565954575a4e535b4c535c4b515c464d5a4d55624b5562494d5842444b3b3b3f3f3d424c4b504f535050544e535953","585d6857596154565d53545c545863565a62585b5f54585b52555952555954575854585c50575f4a535b47535c4b545b4650594a55634a525e3f444e41454c3d3f464140454e4e51515653595c585d625b61635d","49525f4d525b51555b4f53594c545b4c535b4c535b48555d48566245536045515a4853584f55585958535c59525a5a585254574d535b4b525b464d5343474e46454b4f4f544f58535a5b5965686069676063615e","5c6067585c6254595f4f565d4a535c4c545d4d56604b565f45525f414c564d50526c624e7d6c4f806b4a816a497c6d506b645c515253434a4f424b4e4c50585455594b524f5a5a5768655e726e636a635d646864","5153564b4d534b4d534e50574e525a4f556050545b4f525a4e525646494c655c51806c4c866f4c896f47886f48856f4984704f6e6557464c51464c505051564f5150565d5666625a69665d71685d69665d606360","59595c5455575050545555575a5c5e58585c5453565354565049474e505073685483715295734c97764891754c8c744d8b744e847053585452525352525153515a515d62606262586c66606b655c585c59596160","64616b6162695c5a5f5552555b5a5f5354565b5a5d534e4c665b4e636057836e51866f519678519d7a519679558e75548e7352846e4d6e5d4f57544f5658555a645a615e6262635a6662635f605b585e5a726f65","7f614570605d66626d6060655855565553555c565457514c746a57676255826c4f867155897453927c578f77579075558b7052816d50725a4959554d59605960615a66605c65665d6661625d635c60655f817261","624f427d5d427b604e6665726161665e56526458525d5450786a59676253826c5143302a43302a8d7c598e755743302a43302a846f52735b495a574e595e566e645a6b63596c665e65605d5d625b696b617c6656","51433d56473f815f41866445665e5b5d595b5f56536058547e6e596b62518070578b76568570538572558871558b725085724e88735976614c5b584e5c5b5572675b6d635a6e675f63615d60655d6c6c607b6854","59443c4d413e4c423e7358438e673c6e5b4a554f5359555477685471624c776b56917d5d8970507f6b548a72568671498475587e644f79644f58574e5c5a5270665f6860585e5c5a63605b64675e6e6c5e7d6b59","58443e574b464b4544453f3e6953438d6a3f7c61415d534c665a51836f5071604e83755c89735274624e7c6b55877652806f5a7f604a7166555558525f5c516d625e605b5558575861615c696a62716c5f7a6656","5e473d6b56495b54525049484a3f3e614f468664448c6c406b58447c6d588268496d655787765c43302a43302a8776517864547c6851615b52575951625d526c635b605c5356565562635a6b6b616e6c637c6d5b","59443e775c496e5f4d5654515a4f4b4c4241554a467a5f498b6b4175634f836f555d574d7b6c5743302a43302a87755071605476675358544f555750625b506d6159655b545b5a566664586f6c5f6c6d66716554","56433b5c4b407d64456e5b486559535b524d4c434265554f60534d5e514a846e5759544c6a605143302a43302a8675586c5b4f74645253504a575950675d526d5f58665b575e5d5c62605a716b5d6e7066686056","59453d4b3e3b5c4d407d6149715b4a6056515e514c584d4a5148475447437b66534f4d4a54514b776a54806c517161515a4f4776665354504c59564e6d62546e5d526c5c5867605a605b596c655b716f6465625b","58463f5546414b4140574841796049705c515a4e4c514e4d514a4a5d4a43786553494645544e4878665180654e64584c4a45436e604e57504a554e47685d5069584b6c5d546a6155635b5669615670696066615b","56443d5a4b475d4e4a4d3f3d5a4a42796450534b494d4c4e4a4444644e447864524c44414645437f6c547d6a52504d493f3b395f524461574d534d445e54496156496154496b60506b6155695f526a645866655c","59474056484465554f66544d51423f61524958524e4a494c484344695446735b484e453f40404161584f5b554d444444413f3e473f3a4a413e5e50446c5a445a51465e504668594d786557706253666054656259","5d483f56484463554f6f5d5566564c594c46504a484b4b4c4e47465f5049584b434643404342424847464544443f403f3f3e3d3f3b374b413f4e423d896439795d3b6555455e52456c5d517363536b60516f6357","61433e674f4261564d62575067594f65574f4f47464d494a554c4a554745453e4243403f4241434d4b484f49473d3d403d3b3d3f3a3849403f413e3c73593c9065378c69376b5a425e5547695d4e6f6252716754","55463d7b5b4c7d5c4a5f5852685852675b544f47464c4a4c534f4f564d4f484043424040423f41504745514b4c3c3c3f3d3b3a3d3a38443c3d413e3e5043397b563f93633c936d3d7c6441635746635b4c67634e","473c3b645d558e635072554863544f675b584c45464d4c4f575353524b4b4b42424140434b4243544c4c5048473e3d413f3d3d3c3b39453f3f454141493e3a50403d684d3f8f623f9d703f876a3f6155425e5445","403b39443b3d695c54935a4571574e544e524b46475550515955544c474a4f4746434146574746534c4c4e4747464244413e3d3c3c3a4642414b47454b403f4b42414741405547418b57419d6a43926e456f5b3d","414447433b3b4a47457a5c4e8b5e4e4f494b4e4a4b6156545a5656494449504949494548594c4a504c4c4f49494a44443e3c3b3d3d3d484444524d4b4a444446404048414248413d4d46448456469d603c9e7043"]};
+const ARTS=[
+ {k:'mona',t:'Mona Lisa',m:'Leonardo da Vinci · c. 1503–1519'},
+ {k:'pearl',t:'Girl with a Pearl Earring',m:'Johannes Vermeer · c. 1665'},
+ {k:'vangogh',t:'Self-Portrait',m:'Vincent van Gogh · 1887'},
+ {k:'scream',t:'The Scream',m:'Edvard Munch · 1893'}];
+const N=28, M=ARTS.length;
+// per-artwork saturation and contrast, so each portrait stays readable as paint on wood
+const TUNE={mona:[1.15,1.12,6],pearl:[1.15,1.08,6],vangogh:[1.22,1.2,8],scream:[1.5,1.45,12]};
+const grids=ARTS.map(a=>{const [sat,con,add]=TUNE[a.k]; return DATA[a.k].map(r=>r.match(/.{6}/g).map(h=>{
+  const c=[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)), l=(c[0]+c[1]+c[2])/3;
+  return c.map(v=>Math.max(0,Math.min(255,(l+(v-l)*sat-110)*con+110+add)));
+}));});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const hint=document.getElementById('hint'), titleEl=document.getElementById('title'), metaEl=document.getElementById('meta'), labelEl=document.getElementById('label'), dotsEl=document.getElementById('dots');
+
+let seed=11; const rnd=()=>((seed=(seed*9301+49297)%233280)/233280);
+const VARS=24;
+const tiles=[]; for(let y=0;y<N;y++)for(let x=0;x<N;x++) tiles.push({x,y,v:Math.floor(rnd()*VARS),tone:.91+rnd()*.17,h:.35+rnd()*.65,j:rnd()*.1,lift:0,from:null,to:null,art:-1,k:1,base:null});
+
+// ---- wood textures: slanted saw cut + grain, drawn once, laid over each painted block ----
+let tex=[];
+function makeTex(px){
+  seed=97;
+  return Array.from({length:VARS},(_,i)=>{
+    const c=document.createElement('canvas'); c.width=c.height=px; const g=c.getContext('2d'), s=px;
+    const poly=(pts,fill)=>{g.beginPath();g.moveTo(pts[0]*s,pts[1]*s);for(let k=2;k<pts.length;k+=2)g.lineTo(pts[k]*s,pts[k+1]*s);g.closePath();g.fillStyle=fill;g.fill();};
+    const L=a=>`rgba(255,240,214,${a})`, D=a=>`rgba(38,20,6,${a})`;
+    const cut=i%6, m=.35+rnd()*.3;
+    const slope=(x0,y0,x1,y1,hi,lo)=>{const gr=g.createLinearGradient(x0*s,y0*s,x1*s,y1*s);gr.addColorStop(0,L(hi));gr.addColorStop(1,D(lo));poly([0,0,1,0,1,1,0,1],gr);};
+    if(cut===0) slope(0,0,0,1,.17,.24);
+    else if(cut===1) slope(0,1,0,0,.12,.22);
+    else if(cut===2) slope(0,0,1,0,.12,.2);
+    else if(cut===3) slope(1,0,0,0,.1,.2);
+    else if(cut===4){poly([0,0,1,0,1,m,0,m],L(.1));poly([0,m,1,m,1,1,0,1],D(.19));}
+    else slope(0,0,1,1,.13,.2);
+    // grain:  rings of end grain on some blocks, long fibres on the rest
+    g.lineCap='round';
+    if(i%3===0){
+      const cx=(rnd()<.5?-.3:1.3)*s, cy=rnd()*s;
+      for(let r=s*.3;r<s*2;r+=s*(.07+rnd()*.07)){g.beginPath();g.arc(cx,cy,r,0,7);g.strokeStyle=D(.16+rnd()*.2);g.lineWidth=Math.max(.8,s*(.025+rnd()*.035));g.stroke();}
+    } else {
+      const ang=(i%2?0:Math.PI/2)+(rnd()-.5)*.35; g.save(); g.translate(s/2,s/2); g.rotate(ang);
+      for(let y=-s*.8;y<s*.8;y+=s*(.05+rnd()*.09)){
+        const w=(rnd()-.5)*s*.09; g.beginPath(); g.moveTo(-s,y); g.bezierCurveTo(-s*.3,y+w,s*.3,y-w,s,y+w*.5);
+        g.strokeStyle=rnd()<.75?D(.1+rnd()*.25):L(.08+rnd()*.14); g.lineWidth=Math.max(.8,s*(.02+rnd()*.045)); g.stroke();
+      }
+      g.restore();
+    }
+    for(let k=0;k<s*s/14;k++){g.fillStyle=rnd()<.6?D(.13):L(.09);g.fillRect(rnd()*s,rnd()*s,1,1);}
+    g.fillStyle=L(.16); g.fillRect(0,0,s,Math.max(1,s*.035));
+    g.fillStyle=D(.28); g.fillRect(0,s-Math.max(1,s*.05),s,Math.max(1,s*.05));
+    return c;
+  });
+}
+
+let S=20, size=640, dpr=1;
+function resize(){
+  const st=cv.parentElement, cs=getComputedStyle(st);
+  const aw=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  const ah=st.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  dpr=Math.min(2,devicePixelRatio||1);
+  S=Math.max(6,Math.floor(Math.min(aw,ah)/N*dpr)/dpr); size=S*N;
+  cv.width=Math.round(size*dpr); cv.height=cv.width; cv.style.width=size+'px'; cv.style.height=size+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  tex=makeTex(Math.max(8,Math.round(S*dpr)));
+}
+const ro=new ResizeObserver(resize); ro.observe(document.body); resize();
+
+// ---- interaction: only a held drag turns the blocks; moving alone just touches them ----
+let P=0, T=0, dragging=false, startX=0, startP=0, dir=1;
+let origin={u:0,v:N/2}, ptr={x:-1e4,y:-1e4,in:false};
+const mod=(a,n)=>((a%n)+n)%n;
+const at=e=>{const r=cv.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};};
+// a press does nothing by itself: the drag takes over only after the pointer really moves
+let startY=0, dx=0, active=false;
+cv.addEventListener('pointerdown',e=>{
+  if(e.button>0) return;
+  try{cv.setPointerCapture(e.pointerId);}catch(_){}
+  dragging=true; active=false; cv.classList.add('drag');
+  startX=e.clientX; startY=at(e).y; dx=0;
+});
+cv.addEventListener('pointermove',e=>{
+  const p=at(e); ptr={x:p.x,y:p.y,in:true};
+  if(!dragging) return;
+  if(e.pointerType==='mouse'&&!(e.buttons&1)){release();return;}
+  dx=e.clientX-startX;
+  if(!active){
+    if(Math.abs(dx)<12) return;
+    active=true; startP=P=Math.round(T); T=P; hint.style.opacity=0; clearPaint();
+    origin={u:Math.max(0,Math.min(N,startX-cv.getBoundingClientRect().left)/S),v:Math.max(0,Math.min(N,startY/S))};
+  }
+  P=startP+Math.max(-1,Math.min(1,dx/(size*.7))); if(dx) dir=Math.sign(dx);
+});
+function release(){
+  if(!dragging) return; dragging=false; cv.classList.remove('drag');
+  if(!active) return; active=false;
+  // past a short distance the turn completes in the drag direction
+  T=Math.abs(dx)>Math.max(40,size*.12)?startP+Math.sign(dx):startP;
+}
+cv.addEventListener('pointerup',release); cv.addEventListener('pointercancel',release); cv.addEventListener('lostpointercapture',release);
+addEventListener('blur',release);
+cv.addEventListener('pointerleave',()=>{ if(!dragging) ptr.in=false; });
+function clearPaint(){ for(const t of tiles) if(t.art>=0) turnTo(t,null,-1); }
+function go(to,side){ clearPaint(); origin={u:side<0?N:0,v:N/2}; dir=side; T=to; hint.style.opacity=0; }
+addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'){e.preventDefault();go(Math.round(T)+1,1);}
+  if(e.key==='ArrowLeft'){e.preventDefault();go(Math.round(T)-1,-1);}
+});
+dotsEl.innerHTML=ARTS.map((a,i)=>`<button type="button" data-i="${i}" aria-label="${a.t}"></button>`).join('');
+dotsEl.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const cur=Math.round(T), d=mod(+b.dataset.i-cur,M), step=d>M/2?d-M:d;
+  if(step) go(cur+step,Math.sign(step));
+});
+// ---- sound: small wooden knocks, synthesised once (browsers allow audio only after a first click or key) ----
+let ac=null, knocks=[], muted=false, lastKnock=0;
+const sndBtn=document.getElementById('snd');
+const sndText=()=>{sndBtn.textContent=muted?'Sound off':ac?'Sound on':'Click for sound';};
+function unlock(){
+  if(!ac){
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    ac=new AC(); const sr=ac.sampleRate;
+    knocks=Array.from({length:10},(_,i)=>{
+      const len=Math.floor(sr*.09), b=ac.createBuffer(1,len,sr), d=b.getChannelData(0);
+      const f=320+i*55+Math.random()*60;
+      for(let k=0;k<len;k++){
+        const t=k/sr;
+        d[k]=Math.sin(2*Math.PI*f*t)*Math.exp(-t*75)*.6
+            +Math.sin(2*Math.PI*f*2.71*t)*Math.exp(-t*140)*.3
+            +(Math.random()*2-1)*Math.exp(-t*420)*.5;
+      }
+      return b;
+    });
+  }
+  if(ac.state==='suspended') ac.resume();
+  sndText();
+}
+function knock(vol){
+  if(!ac||muted||ac.state!=='running') return;
+  const now=ac.currentTime; if(now-lastKnock<.035) return; lastKnock=now;
+  const src=ac.createBufferSource(), g=ac.createGain();
+  src.buffer=knocks[Math.floor(Math.random()*knocks.length)]; src.playbackRate.value=.88+Math.random()*.26;
+  g.gain.value=vol; src.connect(g); g.connect(ac.destination); src.start();
+}
+addEventListener('pointerdown',unlock); addEventListener('keydown',unlock);
+sndBtn.addEventListener('click',()=>{ if(ac&&sndBtn.dataset.ready) muted=!muted; unlock(); sndBtn.dataset.ready=1; sndText(); });
+addEventListener('pointerup',()=>{ if(ac) sndBtn.dataset.ready=1; });
+// ---- hybrid brush: moving over the wall turns single blocks into another portrait, and plays them ----
+const brushEl=document.getElementById('brush');
+let brush=1, brushPicked=false, lastPaint=0, lastCell=null;
+brushEl.innerHTML=ARTS.map((a,i)=>`<button type="button" data-i="${i}" aria-label="Paint with ${a.t}" aria-pressed="false"><canvas width="${N}" height="${N}"></canvas></button>`).join('');
+[...brushEl.children].forEach((b,i)=>{const g=b.firstChild.getContext('2d'); grids[i].forEach((row,y)=>row.forEach((c,x)=>{g.fillStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`;g.fillRect(x,y,1,1);}));});
+function setBrush(i){ brush=i; [...brushEl.children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i)); }
+brushEl.addEventListener('click',e=>{const b=e.target.closest('button'); if(b){brushPicked=true; setBrush(+b.dataset.i);}});
+
+const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+const ease=k=>k*k*(3-2*k);
+// turn one block towards a colour; null means "back to the wall underneath"
+function turnTo(t,to,art){
+  const k=ease(t.k), base=t.base||[0,0,0];
+  t.from=(t.from||t.to)?mix(t.from||base,t.to||base,k):null;
+  t.to=to; t.art=art; t.k=0;
+}
+function paintAt(x,y){
+  const cur=mod(Math.round(P),M); let played=null;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const cx=x+dx, cy=y+dy; if(cx<0||cy<0||cx>=N||cy>=N||(dx&&dy)) continue;
+    const t=tiles[cy*N+cx], art=brush===cur?-1:brush;
+    if(!dx&&!dy) played=grids[brush][cy][cx];
+    if(t.art===art) continue;
+    turnTo(t,art<0?null:grids[art][cy][cx],art);
+  }
+  if(played){ note(brush,played,y); lastPaint=performance.now(); hint.style.opacity=0; }
+}
+function paintMove(p){
+  const x=Math.floor(p.x/S), y=Math.floor(p.y/S);
+  if(x<0||y<0||x>=N||y>=N){ lastCell=null; return; }
+  const from=lastCell||{x,y}, n=Math.max(Math.abs(x-from.x),Math.abs(y-from.y));
+  if(lastCell&&!n) return;
+  for(let i=n?1:0;i<=n;i++) paintAt(Math.round(from.x+(x-from.x)*(n?i/n:0)),Math.round(from.y+(y-from.y)*(n?i/n:0)));
+  lastCell={x,y};
+}
+cv.addEventListener('pointermove',e=>{ if(e.pointerType==='mouse'&&!e.buttons) paintMove(at(e)); });
+cv.addEventListener('pointerup',e=>{ if(e.pointerType!=='mouse'&&!active){ lastCell=null; paintMove(at(e)); } });
+cv.addEventListener('pointerleave',()=>{ lastCell=null; });
+
+// each portrait has its own scale; darker blocks sound lower, lighter ones higher
+const SCALES=[[0,2,4,7,9],[0,2,4,6,9],[0,3,5,7,10],[0,1,6,7,8]], ROOTS=[262,330,220,196];
+let lastNote=0, bars={};
+function bar(f){
+  const key=Math.round(f); if(bars[key]) return bars[key];
+  const sr=ac.sampleRate, len=Math.floor(sr*.7), b=ac.createBuffer(1,len,sr), d=b.getChannelData(0);
+  for(let i=0;i<len;i++){ const s=i/sr;
+    d[i]=(Math.sin(2*Math.PI*f*s)*Math.exp(-s*7)*.7+Math.sin(2*Math.PI*f*3.93*s)*Math.exp(-s*28)*.22+(Math.random()*2-1)*Math.exp(-s*500)*.3)*Math.min(1,s*900);
+  }
+  return bars[key]=b;
+}
+function note(art,c,row){
+  if(!ac||muted||ac.state!=='running') return;
+  const now=ac.currentTime; if(now-lastNote<.075) return; lastNote=now;
+  const lum=(c[0]*.3+c[1]*.59+c[2]*.11)/255, step=Math.min(9,Math.floor(lum*10));
+  const semis=SCALES[art][step%5]+12*Math.floor(step/5);
+  const src=ac.createBufferSource(), g=ac.createGain();
+  src.buffer=bar(ROOTS[art]*Math.pow(2,semis/12)); g.gain.value=.3+.12*(row/N);
+  src.connect(g); g.connect(ac.destination); src.start();
+}
+
+let shown=-1;
+function setLabel(i){
+  if(i===shown) return; shown=i; labelEl.style.opacity=0;
+  setTimeout(()=>{titleEl.textContent=ARTS[shown].t; metaEl.textContent=ARTS[shown].m; labelEl.style.opacity=1;},reduce?0:200);
+  [...dotsEl.children].forEach((b,k)=>b.setAttribute('aria-current',k===i));
+  if(!brushPicked||brush===i) setBrush((i+1)%M);
+}
+
+const rgb=(c,k)=>`rgb(${Math.min(255,c[0]*k)|0},${Math.min(255,c[1]*k)|0},${Math.min(255,c[2]*k)|0})`;
+function frame(){
+  if(!active){ P+=(T-P)*(reduce?1:.07); if(Math.abs(T-P)<5e-4) P=T; }
+  const i0=Math.floor(P), f=P-i0, A=grids[mod(i0,M)], B=grids[mod(i0+1,M)];
+  setLabel(mod(Math.round(P),M));
+  // after a few quiet seconds the painted blocks drift back, a few at a time
+  if(lastPaint&&performance.now()-lastPaint>6000){
+    const painted=tiles.filter(t=>t.art>=0);
+    for(let i=0;i<3&&painted.length;i++){ const t=painted.splice(Math.floor(Math.random()*painted.length),1)[0]; turnTo(t,null,-1); knock(.1); }
+    if(!painted.length) lastPaint=0;
+  }
+  ctx.fillStyle='#2a1b0f'; ctx.fillRect(0,0,size,size);
+  const spread=1.15, dur=.6, diag=N*1.42, gap=Math.max(.5,S*.035), s=S-gap;
+  for(const t of tiles){
+    const cx=(t.x+.5)*S, cy=(t.y+.5)*S;
+    const near=ptr.in?Math.exp(-((ptr.x-cx)**2+(ptr.y-cy)**2)/((S*2.6)**2)):0;
+    t.lift+=(near-t.lift)*.14;
+    // each block waits by its distance from the press point, so the turn travels as one wave
+    const d=Math.hypot(t.x+.5-origin.u,t.y+.5-origin.v)/diag;
+    let ph=((dir<0?1-f:f)*(spread+dur+.1)-d*spread-t.j)/dur; ph=ph<0?0:ph>1?1:ph;
+    ph=ph*ph*(3-2*ph); if(dir<0) ph=1-ph;
+    const over=ph>.5; if(t.over!==undefined&&over!==t.over) knock(.2); t.over=over;
+    const a=A[t.y][t.x], b=B[t.y][t.x];
+    // colour hands over while the block turns, so one portrait grows out of the other
+    let m=(ph-.25)*2; m=m<0?0:m>1?1:m;
+    let col=mix(a,b,m); t.base=col;
+    let own=0;
+    if(t.from||t.to){
+      t.k=Math.min(1,t.k+(reduce?1:.045)); own=Math.sin(t.k*Math.PI);
+      col=mix(t.from||col,t.to||col,ease(t.k));
+      if(t.k>=1){ t.from=null; }
+    }
+    const turn=Math.max(Math.sin(ph*Math.PI),own), w=s*(1-.42*turn), edge=(s-w)*.8;
+    const rise=t.lift*S*.22+turn*S*.12;
+    const x=t.x*S+gap/2+(s-w-edge)/2+(dir<0?edge:0), y=t.y*S+gap/2-rise;
+    // contact shadow: taller blocks throw a longer one
+    const sh=S*(.06+.1*t.h)+rise;
+    ctx.fillStyle='rgba(20,10,2,.38)'; ctx.fillRect(x+sh*.6,y+sh,w,s);
+    if(edge>.4){ ctx.fillStyle=dir<0?'#8a6038':'#b98b58'; ctx.fillRect(dir<0?x-edge:x+w,y,edge,s); }
+    ctx.fillStyle=rgb(col,t.tone*(1-.1*turn+.07*t.lift)); ctx.fillRect(x,y,w,s);
+    ctx.drawImage(tex[t.v],x,y,w,s);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

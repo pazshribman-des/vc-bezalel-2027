@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#B3E3A2">
+<title>Eyes</title>
+<style>
+  :root { --bg: #B3E3A2; --lid: #3FAF43; }
+  html, body { margin: 0; width: 100%; height: 100%; min-height: 100vh; min-height: 100dvh; background: var(--bg); overflow: hidden; }
+  #bg { fill: var(--bg); }
+  .lid { fill: var(--lid); }
+  /* The svg is pinned to the whole window and paints its own background too, so no strip of the old colour can show at the edges. */
+  svg { display: block; position: fixed; left: 0; top: 0; width: 100%; height: 100%; background: var(--bg); overflow: visible; touch-action: none; }
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1728 1117" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+  <rect id="bg" x="-6000" y="-6000" width="13728" height="13117" fill="#B3E3A2"/>
+  <defs id="defs"></defs>
+  <g id="eyes"></g>
+  <g id="lids"></g>
+</svg>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.getElementById('stage');
+  const defs = document.getElementById('defs');
+  const eyesG = document.getElementById('eyes');
+  const lidsG = document.getElementById('lids');
+  const LID_GREEN = '#3FAF43';
+
+  // Colour variations (background, eyelids). Space bar cycles through them.
+  const THEMES = [
+    { bg: '#B3E3A2', lid: '#3FAF43' },   // green (original design)
+    { bg: '#E3A2BF', lid: '#CB4E85' },   // pink
+    { bg: '#A2B1E3', lid: '#4E50CB' },   // blue
+  ];
+  let themeIndex = 0;
+  addEventListener('keydown', e => {
+    if (e.code !== 'Space') return;
+    e.preventDefault();
+    if (e.repeat) return;
+    themeIndex = (themeIndex + 1) % THEMES.length;
+    const root = document.documentElement.style;
+    root.setProperty('--bg', THEMES[themeIndex].bg);
+    root.setProperty('--lid', THEMES[themeIndex].lid);
+    // also paint the page itself directly, in case a host wrapper ignores the variables
+    document.documentElement.style.backgroundColor = THEMES[themeIndex].bg;
+    document.body.style.backgroundColor = THEMES[themeIndex].bg;
+    svg.style.backgroundColor = THEMES[themeIndex].bg;
+    document.querySelector('meta[name=theme-color]').setAttribute('content', THEMES[themeIndex].bg);
+  });
+
+  // Exact geometry from the Figma frame (1728 x 1117).
+  // [white cx, cy, r,  pupil cx, cy, r,  lid path d, lid tilt in degrees]
+  // Each lid = start point + 3 cubic segments [c1, c2, end]; `bottom` marks the lower edge
+  // (the only part that reacts to the gaze). Numbers are the exact Figma path data.
+  // Each lid has two designed poses from Figma, as 10 points: start, then 3 cubic segments
+  // [c1, c2, end]. `rest` = frame 1 (eye looking at the pose of the first frame),
+  // `up` = frame 2 (eye looking up, lid pulled into a crescent). In between, every point is
+  // blended, so the lid distorts exactly between the two designs.
+  const LIDS = {
+    L4: { // eye at (601,467)
+      rest: [[764.584, 427.739], [693.91, 519.149], [509.912, 572.844], [462.361, 555.205], [435.081, 539.455], [398.523, 423.339], [462.361, 347.5], [552.346, 240.6], [758.181, 291.829], [764.584, 427.739]],
+      up:   [[764.584, 427.739], [683.5, 320], [594, 273], [443.5, 527], [421.5, 497], [407.5, 413.5], [462.361, 347.5], [567.334, 221.213], [758.181, 291.829], [764.584, 427.739]],
+    },
+    L2: { // eye at (1187,527)
+      rest: [[1294, 658], [1179.5, 642.5], [1041, 510], [1032.5, 460], [1032.5, 428.5], [1079.1, 346.5], [1207.5, 356.5], [1368, 369], [1408.5, 584.5], [1294, 658]],
+      up:   [[1294, 658], [1299.5, 455.5], [1179.5, 318], [1032.5, 460], [1032.5, 428.5], [1079.1, 346.5], [1207.5, 356.5], [1368, 369], [1408.5, 584.5], [1294, 658]],
+    },
+    L1: { // eye at (698.5,785.5)
+      rest: [[676.5, 677], [602.5, 693.4], [577, 776.5], [591.5, 797], [638.7, 739.4], [757, 736], [800.5, 749.5], [798, 721], [750.5, 660.6], [676.5, 677]],
+      up:   [[676.5, 677], [602.5, 693.4], [577, 776.5], [591.5, 797], [676.5, 666], [758, 700], [800.5, 749.5], [798, 721], [750.5, 660.6], [676.5, 677]],
+    },
+    L3: { // eye at (597,185)
+      rest: [[584.215, 105.945], [528.5, 118.303], [512.352, 174.641], [522.5, 189], [555.535, 148.654], [636.555, 147.044], [667, 156.5], [665.25, 136.537], [636.006, 94.4574], [584.215, 105.945]],
+      up:   [[584.215, 105.945], [528.5, 118.303], [512.352, 174.641], [522.5, 189], [573, 114], [633.5, 121], [667, 156.5], [665.25, 136.537], [636.006, 94.4574], [584.215, 105.945]],
+    },
+  };
+  const L1 = LIDS.L1, L2 = LIDS.L2, L3 = LIDS.L3, L4 = LIDS.L4;
+
+  // Lids for the other eyes: same proportions as the lid on the eye at (698.5,785.5),
+  // expressed relative to that eye's centre and radius, then scaled to each eye
+  // (some mirrored / slightly rotated so they don't all look cloned).
+  function lidFor(wx, wy, wr, mirror, rotDeg) {
+    const T = LIDS.L1, c = [698.5, 785.5], R = 107.5;
+    const a = rotDeg * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const conv = p => {
+      const nx = (p[0] - c[0]) / R * (mirror ? -1 : 1), ny = (p[1] - c[1]) / R;
+      return [wx + (nx * ca - ny * sa) * wr, wy + (nx * sa + ny * ca) * wr];
+    };
+    return { rest: T.rest.map(conv), up: T.up.map(conv) };
+  }
+  // eye index -> [mirror, rotation]. Empty: only the 4 original eyes have lids.
+  // (Add e.g. `0: [false, -6]` to give another eye a lid.)
+  const EXTRA_LIDS = {};
+
+  // Blend the two designed poses. t = 0 -> frame-1 lid, t = 1 -> frame-2 lid.
+  // gx (sideways gaze) adds a tiny tilt of the lower edge.
+  function lidPath(lid, wr, t, gx) {
+    const f = n => n.toFixed(2);
+    const P = lid.rest.map((r, i) => {
+      const u = lid.up[i];
+      let x = r[0] + (u[0] - r[0]) * t, y = r[1] + (u[1] - r[1]) * t;
+      if (lid.rest[i][0] !== u[0] || lid.rest[i][1] !== u[1]) y += gx * wr * 0.06 * Math.sign(r[0] - lid.rest[0][0] || 1);
+      return [x, y];
+    });
+    return `M${f(P[0][0])} ${f(P[0][1])}` +
+      `C${P.slice(1, 4).map(p => f(p[0]) + ' ' + f(p[1])).join(' ')}` +
+      `C${P.slice(4, 7).map(p => f(p[0]) + ' ' + f(p[1])).join(' ')}` +
+      `C${P.slice(7, 10).map(p => f(p[0]) + ' ' + f(p[1])).join(' ')}Z`;
+  }
+
+  const EYES = [
+    [402, 328, 30,        390, 332, 14],
+    [848, 726, 30,        836, 730, 14],
+    [1167, 764, 30,       1177.56, 757.03, 14],
+    [973.742, 526.742, 30, 984.298, 519.773, 14],
+    [540, 686, 30,        528, 690, 14],
+    [751.5, 248.5, 41.5,  766, 238, 14],
+    [601, 467, 169,       648.5, 526.5, 78.5, L4, -23.5],
+    [1187, 527, 169,      1128, 586, 59,      L2,  36.5],
+    [910.5, 359.5, 107.5, 890, 386, 47],
+    [1205, 901, 79,       1223.5, 882.5, 34.5],
+    [698.5, 785.5, 107.5, 719, 775, 47,       L1, -12],
+    [597, 185, 75,        611, 169, 33,       L3, -11.5],
+    [997.5, 793.5, 107.5, 977.5, 821.5, 40.5],
+    [1125.5, 231.5, 107.5, 1166.5, 225.5, 40.5],
+    [852.5, 581.5, 82.5,  868, 580, 25],
+  ];
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const ease = t => t * t * (3 - 2 * t);
+
+  function el(name, attrs, parent) {
+    const e = document.createElementNS(NS, name);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+
+  const eyes = EYES.map(([wx, wy, wr, px, py, pr, lidD, tilt], i) => {
+    if (!lidD && EXTRA_LIDS[i]) {
+      const [mirror, rot] = EXTRA_LIDS[i];
+      lidD = lidFor(wx, wy, wr, mirror, rot);
+      tilt = (mirror ? 12 : -12) + rot;   // the lower edge of the template lid tilts about -12 deg
+    }
+    const g = el('g', {}, eyesG);
+    el('circle', { cx: wx, cy: wy, r: wr, fill: 'white' }, g);
+    const pupil = el('circle', { cx: wx, cy: wy, r: pr, fill: 'black' }, g);
+    const eye = {
+      wx, wy, wr, pr,
+      rest: { x: px - wx, y: py - wy },
+      cur:  { x: px - wx, y: py - wy },
+      speed: rand(11, 17),
+      pupil, lid: null, blink: null,
+    };
+    pupil.setAttribute('transform', `translate(${eye.cur.x} ${eye.cur.y})`);
+
+    if (lidD) {
+      // The designed lid (exactly as in Figma), drawn above everything.
+      const lid = el('path', { d: lidPath(lidD, wr, 0, 0), class: 'lid' }, lidsG);
+      // vertical gaze (-1 up .. 1 down, relative to the pupil's travel) of the designed pose
+      eye.nyRest = (py - wy) / (wr - pr);
+
+      // A "blink" lid, clipped to the white circle, that sweeps down over the eye
+      // with the same tilt as the designed lid, so the two read as one eyelid.
+      const clipId = 'clip' + i;
+      const cp = el('clipPath', { id: clipId }, defs);
+      el('circle', { cx: wx, cy: wy, r: wr + 0.6 }, cp);
+      const wrap = el('g', { 'clip-path': `url(#${clipId})` }, g);
+      const rot = el('g', { transform: `translate(${wx} ${wy}) rotate(${tilt})` }, wrap);
+      const blinkPath = el('path', { class: 'lid', d: '' }, rot);
+      // keep blink lid under the designed lid but above the pupil
+      const bulge = wr * 0.16;
+      const e0 = -wr - bulge - 2;
+      const e1 = wr + 2;
+      eye.lid = lid; eye.lidData = lidD;
+      eye.blink = {
+        path: blinkPath, bulge, e0, e1, wr,
+        b: 0, start: 0, queue: 0, next: performance.now() + rand(1200, 4500),
+      };
+      setBlink(eye, 0);
+    }
+    return eye;
+  });
+
+  function setBlink(eye, b) {
+    const k = eye.blink;
+    k.b = b;
+    if (b <= 0) { k.path.setAttribute('d', ''); return; }
+    const w = k.wr + 6;
+    const top = k.e0 - 12;
+    const e = k.e0 + (k.e1 - k.e0) * b;
+    k.path.setAttribute('d',
+      `M${-w} ${top}L${w} ${top}L${w} ${e}Q0 ${e + 2 * k.bulge} ${-w} ${e}Z`);
+  }
+
+  // Blink timing: fast close, tiny hold, slower open. Sometimes a double blink.
+  const CLOSE = 90, HOLD = 45, OPEN = 170;
+  function blinkValue(t) {
+    if (t < CLOSE) return ease(t / CLOSE);
+    if (t < CLOSE + HOLD) return 1;
+    if (t < CLOSE + HOLD + OPEN) return 1 - ease((t - CLOSE - HOLD) / OPEN);
+    return -1; // finished
+  }
+
+  // Cursor in client coordinates; converted to SVG space every frame (handles resize).
+  let client = null;
+  addEventListener('pointermove', e => { client = { x: e.clientX, y: e.clientY }; });
+  addEventListener('pointerdown', e => { client = { x: e.clientX, y: e.clientY }; });
+  document.addEventListener('pointerleave', () => {}); // keep last known position
+
+  const pt = svg.createSVGPoint();
+  let last = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+
+    let cx = null, cy = null;
+    if (client) {
+      pt.x = client.x; pt.y = client.y;
+      const m = svg.getScreenCTM();
+      if (m) { const p = pt.matrixTransform(m.inverse()); cx = p.x; cy = p.y; }
+    }
+
+    for (const eye of eyes) {
+      let tx = eye.rest.x, ty = eye.rest.y;
+      if (cx !== null) {
+        const dx = cx - eye.wx, dy = cy - eye.wy;
+        const dist = Math.hypot(dx, dy) || 0.0001;
+        const max = eye.wr - eye.pr - 0.5;          // pupil always stays inside the white
+        const m = Math.min(1, dist / (eye.wr * 1.1));
+        const mag = max * (1 - (1 - m) * (1 - m));  // eases out toward the rim
+        tx = dx / dist * mag;
+        ty = dy / dist * mag;
+      }
+      const f = 1 - Math.exp(-dt * eye.speed);
+      eye.cur.x += (tx - eye.cur.x) * f;
+      eye.cur.y += (ty - eye.cur.y) * f;
+      eye.pupil.setAttribute('transform', `translate(${eye.cur.x.toFixed(3)} ${eye.cur.y.toFixed(3)})`);
+
+      if (eye.lid) {
+        // Bottom edge of the lid curves with the gaze (relative to the designed pose).
+        // 0 = designed resting lid, 1 = designed "looking up" lid (frame 2).
+        const mx = eye.wr - eye.pr;
+        const ny = eye.cur.y / mx;                       // -1 looking up .. 1 looking down
+        const gx = (eye.cur.x - eye.rest.x) / mx;
+        const t = Math.max(-0.08, Math.min(1.1, (eye.nyRest - ny) / Math.max(0.6, eye.nyRest + 0.75)));
+        eye.lid.setAttribute('d', lidPath(eye.lidData, eye.wr, t, Math.max(-1.2, Math.min(1.2, gx))));
+
+        const k = eye.blink;
+        if (k.start && now < k.start) {
+          // waiting for the second blink of a double blink
+        } else if (k.start) {
+          const v = blinkValue(now - k.start);
+          if (v < 0) {
+            setBlink(eye, 0);
+            if (k.queue > 0) { k.queue--; k.start = now + 110; }
+            else { k.start = 0; k.next = now + rand(2000, 7000); }
+          } else {
+            setBlink(eye, v);
+          }
+        } else if (now >= k.next) {
+          k.start = now;
+          k.queue = Math.random() < 0.22 ? 1 : 0;
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__eyes = { eyes, setBlink };
+})();
+</script>
+</body>
+</html>

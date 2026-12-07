@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>תפוחים</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+  canvas#c { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  :root { --teal: #2c7d78; --ink: #1f3b3d; --paper: #fbf5e4; }
+  body { font-family: Georgia, 'Times New Roman', serif; user-select: none; -webkit-user-select: none; }
+
+  /* caterpillar counter, bottom right */
+  #hud {
+    position: fixed; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px;
+    padding: 6px 14px 6px 8px; background: var(--paper); border: 2px solid var(--ink); border-radius: 999px;
+    box-shadow: 2px 3px 0 rgba(31,59,61,.25); color: var(--ink); font-size: 20px; font-weight: bold;
+    pointer-events: none; z-index: 5;
+  }
+  #hud canvas { width: 46px; height: 32px; }
+  #hud .bump { animation: bump .35s ease-out; }
+  @keyframes bump { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+  #bar { position: fixed; right: 16px; bottom: 68px; width: 130px; height: 10px; border: 2px solid var(--ink);
+    border-radius: 6px; background: var(--paper); overflow: hidden; opacity: 0; transition: opacity .3s; z-index: 5; pointer-events: none; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--teal); }
+
+  /* poison spray can */
+  #can { position: fixed; left: 0; top: 0; width: 64px; height: 104px; z-index: 10; cursor: grab; touch-action: none;
+    transform-origin: 32px 52px; display: none; filter: drop-shadow(2px 4px 2px rgba(31,59,61,.3)); }
+  #can.show { display: block; animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+  #can.idle { animation: pop .5s cubic-bezier(.2,1.6,.4,1), nudge 2.4s ease-in-out .6s infinite; }
+  #can.carry { cursor: grabbing; transition: none !important; animation: none; }
+  #can.back { transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
+  @keyframes pop { from { opacity: 0; scale: .3; } to { opacity: 1; scale: 1; } }
+  @keyframes nudge { 0%,100% { scale: 1; } 50% { scale: 1.07; } }
+  #canhint { position: fixed; left: 8px; bottom: 6px; font-size: 13px; color: var(--ink); display: none; z-index: 6; pointer-events: none;
+    background: var(--paper); border: 1.5px solid var(--ink); border-radius: 8px; padding: 2px 8px; }
+
+  #restart { position: fixed; left: 50%; bottom: 36px; transform: translateX(-50%); display: none; z-index: 12;
+    padding: 12px 26px; font: bold 20px Georgia, serif; color: #fff; background: var(--teal); border: 2px solid var(--ink);
+    border-radius: 999px; box-shadow: 2px 4px 0 rgba(31,59,61,.35); cursor: pointer; }
+  #restart { white-space: nowrap; }
+  #restart:hover { filter: brightness(1.1); }
+  #restart:active { transform: translateX(-50%) translateY(2px); box-shadow: 1px 2px 0 rgba(31,59,61,.35); }
+  #restart.show { display: block; animation: rise .5s ease-out; }
+  @keyframes rise { from { opacity: 0; margin-bottom: -20px; } to { opacity: 1; margin-bottom: 0; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud" dir="ltr"><canvas id="hudw" width="92" height="64"></canvas><span id="hudn">0 / 10</span></div>
+<div id="bar"><i></i></div>
+<svg id="can" viewBox="0 0 64 104" xmlns="http://www.w3.org/2000/svg" aria-label="מרסס רעל נגד זחלים">
+  <defs>
+    <linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#6fd0c0"/><stop offset=".55" stop-color="#3a9a90"/><stop offset="1" stop-color="#256a66"/></linearGradient>
+  </defs>
+  <g stroke="#1f3b3d" stroke-width="2" stroke-linejoin="round">
+    <rect x="14" y="30" width="36" height="68" rx="6" fill="url(#cg)"/>
+    <path d="M14 36 Q14 24 24 22 L40 22 Q50 24 50 36 Z" fill="#4daea2"/>
+    <rect x="22" y="12" width="20" height="11" rx="3" fill="#1f5c58"/>
+    <rect x="26" y="3" width="15" height="10" rx="3" fill="#d9663f"/>
+  </g>
+  <circle cx="24" cy="9" r="1.7" fill="#1f3b3d"/>
+  <rect x="18" y="34" width="3.5" height="58" rx="1.5" fill="#fff" opacity=".28"/>
+  <rect x="24" y="44" width="23" height="38" rx="3" fill="#fbf5e4" stroke="#1f3b3d" stroke-width="1.6"/>
+  <circle cx="35.5" cy="55" r="6.4" fill="#fff" stroke="#1f3b3d" stroke-width="1.4"/>
+  <rect x="32" y="59" width="7" height="4.5" rx="1" fill="#fff" stroke="#1f3b3d" stroke-width="1.2"/>
+  <circle cx="33" cy="54.5" r="1.6" fill="#1f3b3d"/><circle cx="38" cy="54.5" r="1.6" fill="#1f3b3d"/>
+  <path d="M28 68 L43 76 M43 68 L28 76" stroke="#1f3b3d" stroke-width="2" stroke-linecap="round"/>
+</svg>
+<div id="canhint" dir="rtl" lang="he">החזק את המרסס ורסס על התפוחים</div>
+<button id="restart" type="button" dir="rtl" lang="he">להתחיל את המשחק מחדש</button>
+<script>
+(() => {
+  // ---- Layout from Figma: "Frame 1" 332×405, white, nine 189×189 "Яблоко" rectangles ----
+  const FRAME = { w: 332, h: 405 };
+  const APPLE_SIZE = 189;
+  const LAYOUT = [ // Figma layer order (first = bottom)
+    [165, 225], [-24, 103], [160, -14], [-23, -14], [71, -14],
+    [72, 225], [70, 103], [160, 103], [-17, 225],
+  ];
+
+  // ---- Tuning ----
+  const HOVER_SCALE = 1.12;     // how much a hovered apple grows
+  const HOVER_BURST = 0.6;      // seconds of hovering (growing + shaking) before the apple bursts
+  const SHAKE_POS =0.9;        // hover shake amplitude (design px)
+  const SHAKE_ROT = 0.02;       // hover shake rotation (radians)
+  const EXPLODE_SPEED =0.28;   // cursor speed (design px / ms) that counts as "passing by"
+  const RETURN_DELAY = 900;     // ms the cursor must stay away before the apple rebuilds itself
+  const MIN_CRUMBLED = 1200;    // ms an apple stays crumbled at least
+  const CELL = 8;               // size of skin chunks (design px)
+  const CRUMBS = 80;            // flesh crumbs per apple
+  const GRAVITY = 720;          // design px / s²
+
+  // Core (огрызок) shape, in units of the apple body radius
+  const CAP_T = -0.56, CAP_B = 0.6, WAIST = 0.21;
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const img = new Image();
+  img.src = 'data:image/png;base64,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';
+
+  let dpr = 1, S = 1, ox = 0, oy = 0;
+  let body = { cx: 94, cy: 100, rx: 40, ry: 40, r: 40 };
+  let corePath, bandPath, biteR = [], biteL = [];
+  let alphaAt = () => 0;
+  let shardTemplates = [], crumbTemplates = [];
+  let wholeBitmap = null, coreBitmap = null, res = 1;
+  let apples = [];
+  const probe = document.createElement('canvas').getContext('2d');
+  const inCore = (x, y) => probe.isPointInPath(corePath, x, y);
+
+  const P = (x, y) => [body.cx + x * body.rx, body.cy + y * body.ry];
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  // ---------- geometry from the picture ----------
+  function analyse() {
+    const n = img.naturalWidth;
+    const c = document.createElement('canvas');
+    c.width = c.height = n;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    const a = g.getImageData(0, 0, n, n).data;
+    const k = APPLE_SIZE / n;
+    alphaAt = (x, y) => {
+      const ix = Math.round(x / k), iy = Math.round(y / k);
+      return (ix < 0 || iy < 0 || ix >= n || iy >= n) ? 0 : a[(iy * n + ix) * 4 + 3];
+    };
+    // body = rows that are wide (ignores the stem)
+    const rows = [];
+    let maxW = 0;
+    for (let y = 0; y < n; y++) {
+      let l = -1, r = -1;
+      for (let x = 0; x < n; x++) if (a[(y * n + x) * 4 + 3] > 60) { if (l < 0) l = x; r = x; }
+      rows.push([l, r]);
+      if (l >= 0) maxW = Math.max(maxW, r - l);
+    }
+    let top = n, bot = 0, minX = n, maxX = 0;
+    rows.forEach(([l, r], y) => {
+      if (l >= 0 && r - l > maxW * 0.3) { top = Math.min(top, y); bot = Math.max(bot, y); minX = Math.min(minX, l); maxX = Math.max(maxX, r); }
+    });
+    body.cx = (minX + maxX) / 2 * k; body.cy = (top + bot) / 2 * k;
+    body.rx = (maxX - minX) / 2 * k; body.ry = (bot - top) / 2 * k;
+    body.r = Math.max(body.rx, body.ry);
+
+    buildCoreShape();
+    buildShards();
+    buildCrumbShapes();
+  }
+
+  function bitePolyline(side) {
+    const pts = [], N = 48, ph = rand(0, 6), ph2 = rand(0, 6);
+    for (let i = 0; i <= N; i++) {
+      const s = -1 + 2 * i / N;
+      const y = CAP_T + (CAP_B - CAP_T) * (s + 1) / 2;
+      const edge = Math.sqrt(Math.max(0, 1 - y * y)) + 0.14;
+      let x = WAIST + (edge - WAIST) * Math.pow(Math.abs(s), 2.3);
+      // tooth marks: a few scallops along the bite
+      x += (0.045 * Math.abs(Math.sin(s * Math.PI * 2.6 + ph)) + 0.015 * Math.sin(s * 17 + ph2)) * (1 - Math.abs(s) * 0.6);
+      pts.push(P(side * x, y));
+    }
+    return pts;
+  }
+
+  function buildCoreShape() {
+    biteR = bitePolyline(1);
+    biteL = bitePolyline(-1);
+    corePath = new Path2D();
+    corePath.moveTo(...P(-3, -3)); corePath.lineTo(...P(3, -3)); corePath.lineTo(...P(3, CAP_T));
+    biteR.forEach(p => corePath.lineTo(...p));
+    corePath.lineTo(...P(3, CAP_B)); corePath.lineTo(...P(3, 3)); corePath.lineTo(...P(-3, 3)); corePath.lineTo(...P(-3, CAP_B));
+    for (let i = biteL.length - 1; i >= 0; i--) corePath.lineTo(...biteL[i]);
+    corePath.lineTo(...P(-3, CAP_T));
+    corePath.closePath();
+
+    bandPath = new Path2D();
+    bandPath.moveTo(...P(-2, CAP_T));
+    bandPath.quadraticCurveTo(...P(0, CAP_T - 0.12), ...P(2, CAP_T));
+    bandPath.lineTo(...P(2, CAP_B));
+    bandPath.quadraticCurveTo(...P(0, CAP_B + 0.1), ...P(-2, CAP_B));
+    bandPath.closePath();
+  }
+
+  // Skin chunks: jittered triangles over the part of the apple that crumbles away
+  function buildShards() {
+    const x0 = body.cx - body.rx - 3, y0 = body.cy - body.ry - 3;
+    const cols = Math.ceil((body.rx * 2 + 6) / CELL), rows = Math.ceil((body.ry * 2 + 6) / CELL);
+    const pts = [];
+    for (let j = 0; j <= rows; j++) {
+      pts.push([]);
+      for (let i = 0; i <= cols; i++) {
+        const edge = i === 0 || j === 0 || i === cols || j === rows;
+        const jit = edge ? 0 : CELL * 0.4;
+        pts[j].push([x0 + i * CELL + rand(-jit, jit), y0 + j * CELL + rand(-jit, jit)]);
+      }
+    }
+    shardTemplates = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const p00 = pts[j][i], p10 = pts[j][i + 1], p01 = pts[j + 1][i], p11 = pts[j + 1][i + 1];
+      const tris = Math.random() < 0.5 ? [[p00, p10, p11], [p00, p11, p01]] : [[p00, p10, p01], [p10, p11, p01]];
+      for (const t of tris) {
+        const samples = [[1/3, 1/3], [0.7, 0.15], [0.15, 0.7], [0.15, 0.15]].map(([u, v]) => {
+          const w = 1 - u - v;
+          return [t[0][0] * u + t[1][0] * v + t[2][0] * w, t[0][1] * u + t[1][1] * v + t[2][1] * w];
+        });
+        if (!samples.some(([x, y]) => alphaAt(x, y) > 20)) continue;          // empty
+        if ([...t, ...samples].every(([x, y]) => inCore(x, y))) continue;      // stays on the core
+        const gx = (t[0][0] + t[1][0] + t[2][0]) / 3, gy = (t[0][1] + t[1][1] + t[2][1]) / 3;
+        shardTemplates.push({ tri: t, gx, gy });
+      }
+    }
+  }
+
+  function buildCrumbShapes() {
+    crumbTemplates = [];
+    for (let i = 0; i < 34; i++) {
+      const rad = i < 8 ? rand(0.6, 1.2) : rand(1.3, 3.6);
+      const nv = 5 + Math.floor(Math.random() * 4);
+      const pts = [];
+      for (let v = 0; v < nv; v++) {
+        const ang = v / nv * Math.PI * 2 + rand(-0.3, 0.3);
+        const rr = rad * rand(0.55, 1);
+        pts.push([Math.cos(ang) * rr, Math.sin(ang) * rr * rand(0.75, 1)]);
+      }
+      crumbTemplates.push({ pts, rad, tone: rand(0, 1) });
+    }
+  }
+
+  // ---------- drawing resources ----------
+  function addNoise(g, w, h) {
+    // Figma "Noise" effect: duotone, black 25% / white 25%, size 0.5
+    const id = g.getImageData(0, 0, w, h), d = id.data;
+    const grain = Math.max(1, Math.round(res * 0.5));
+    for (let y = 0; y < h; y += grain) for (let x = 0; x < w; x += grain) {
+      const t = Math.random() < 0.5 ? 0 : 255;
+      for (let yy = y; yy < Math.min(y + grain, h); yy++) for (let xx = x; xx < Math.min(x + grain, w); xx++) {
+        const o = (yy * w + xx) * 4;
+        if (!d[o + 3]) continue;
+        d[o] += (t - d[o]) * 0.25; d[o + 1] += (t - d[o + 1]) * 0.25; d[o + 2] += (t - d[o + 2]) * 0.25;
+      }
+    }
+    g.putImageData(id, 0, 0);
+  }
+
+  function makeCanvas(wDesign, hDesign) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(wDesign * res)); c.height = Math.max(1, Math.ceil(hDesign * res));
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.scale(res, res);
+    return [c, g];
+  }
+
+  function drawSeed(g, [x, y], rot) {
+    const w = body.rx * 0.075, h = body.ry * 0.17;
+    g.save();
+    g.translate(x, y); g.rotate(rot);
+    g.beginPath();
+    g.moveTo(0, -h / 2);
+    g.bezierCurveTo(w * 0.6, -h * 0.25, w * 0.6, h / 2, 0, h / 2);
+    g.bezierCurveTo(-w * 0.6, h / 2, -w * 0.6, -h * 0.25, 0, -h / 2);
+    const gr = g.createRadialGradient(-w * 0.15, -h * 0.05, 0, 0, 0, h * 0.6);
+    gr.addColorStop(0, '#9a5528'); gr.addColorStop(1, '#2f1407');
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = 'rgba(60,30,10,.6)'; g.lineWidth = 0.3; g.stroke();
+    g.beginPath(); g.ellipse(-w * 0.12, -h * 0.05, w * 0.1, h * 0.16, 0, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255,240,220,.45)'; g.fill();
+    g.restore();
+  }
+
+  function drawCore(g) {
+    g.drawImage(img, 0, 0, APPLE_SIZE, APPLE_SIZE);
+    const { rx, ry } = body;
+
+    g.save();
+    g.clip(bandPath);
+    // flesh: lighter in the middle, darker toward the bitten sides → reads as a concave surface
+    const [xl] = P(-1, 0), [xr] = P(1, 0);
+    let gr = g.createLinearGradient(xl, 0, xr, 0);
+    gr.addColorStop(0, '#d2ad5c'); gr.addColorStop(0.28, '#ecd79a'); gr.addColorStop(0.5, '#faf1cf');
+    gr.addColorStop(0.72, '#ecd79a'); gr.addColorStop(1, '#d2ad5c');
+    g.fillStyle = gr; g.fillRect(0, 0, APPLE_SIZE, APPLE_SIZE);
+    // shadow under the skin caps
+    const [, yt] = P(0, CAP_T - 0.08), [, yb] = P(0, CAP_B + 0.08);
+    gr = g.createLinearGradient(0, yt, 0, yb);
+    gr.addColorStop(0, 'rgba(120,60,10,.45)'); gr.addColorStop(0.13, 'rgba(120,60,10,0)');
+    gr.addColorStop(0.87, 'rgba(120,60,10,0)'); gr.addColorStop(1, 'rgba(120,60,10,.4)');
+    g.fillStyle = gr; g.fillRect(0, 0, APPLE_SIZE, APPLE_SIZE);
+    // browning on the bite edges
+    g.strokeStyle = 'rgba(170,110,40,.35)'; g.lineWidth = 2.2;
+    for (const line of [biteR, biteL]) { g.beginPath(); line.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); }
+    // vascular fibres running from stem to bottom
+    g.strokeStyle = 'rgba(175,140,70,.45)'; g.lineWidth = 0.45;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(...P(0, CAP_T - 0.05));
+      g.bezierCurveTo(...P(s * 0.19, -0.25), ...P(s * 0.19, 0.3), ...P(0, CAP_B + 0.05));
+      g.stroke();
+    }
+    // seed cavity
+    const [cx, cy] = P(0, 0.03);
+    g.beginPath(); g.ellipse(cx, cy, rx * 0.11, ry * 0.28, 0, 0, Math.PI * 2);
+    gr = g.createRadialGradient(cx, cy, 0, cx, cy, ry * 0.28);
+    gr.addColorStop(0, '#fffbea'); gr.addColorStop(0.8, '#f4e7bb'); gr.addColorStop(1, '#e2c98a');
+    g.fillStyle = gr; g.fill();
+    g.strokeStyle = 'rgba(150,110,45,.6)'; g.lineWidth = 0.5; g.stroke();
+    drawSeed(g, P(-0.04, -0.1), -0.25);
+    drawSeed(g, P(0.045, -0.03), 0.3);
+    drawSeed(g, P(-0.01, 0.14), 0.08);
+    g.restore();
+
+    // thin red skin rim along the bitten edges
+    g.save();
+    g.clip(bandPath);
+    g.strokeStyle = '#8f2117'; g.lineWidth = 0.9;
+    for (const line of [biteR, biteL]) { g.beginPath(); line.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); g.stroke(); }
+    g.restore();
+
+    // keep only the core, and only inside the apple silhouette
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = '#000'; g.fill(corePath);
+    g.drawImage(img, 0, 0, APPLE_SIZE, APPLE_SIZE);
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  function polyPath(g, pts, dx = 0, dy = 0, grow = 0, gx = 0, gy = 0) {
+    g.beginPath();
+    pts.forEach((p, i) => {
+      const vx = p[0] - gx, vy = p[1] - gy, L = Math.hypot(vx, vy) || 1;
+      const X = p[0] + vx / L * grow + dx, Y = p[1] + vy / L * grow + dy;
+      i ? g.lineTo(X, Y) : g.moveTo(X, Y);
+    });
+    g.closePath();
+  }
+
+  function buildBitmaps() {
+    res = S * dpr * HOVER_SCALE;
+
+    let [c, g] = makeCanvas(APPLE_SIZE, APPLE_SIZE);
+    g.drawImage(img, 0, 0, APPLE_SIZE, APPLE_SIZE);
+    addNoise(g, c.width, c.height);
+    wholeBitmap = c;
+
+    [c, g] = makeCanvas(APPLE_SIZE, APPLE_SIZE);
+    drawCore(g);
+    addNoise(g, c.width, c.height);
+    coreBitmap = c;
+    buildWorm();
+
+    // skin chunks: flat version (in place) and "thick" version with flesh showing underneath (when flying)
+    const T = 1.4; // visible thickness, design px
+    for (const s of shardTemplates) {
+      const xs = s.tri.map(p => p[0]), ys = s.tri.map(p => p[1]);
+      const bx = Math.min(...xs) - 1, by = Math.min(...ys) - 1;
+      const bw = Math.max(...xs) - bx + 1 + T, bh = Math.max(...ys) - by + 1 + T;
+      s.ox = s.gx - bx; s.oy = s.gy - by; s.w = bw; s.h = bh;
+      s.rad = Math.max(bw, bh) / 2;
+
+      [s.flat, g] = makeCanvas(bw, bh);
+      g.translate(-bx, -by);
+      polyPath(g, s.tri, 0, 0, 0.45, s.gx, s.gy); g.clip();
+      g.drawImage(wholeBitmap, 0, 0, APPLE_SIZE, APPLE_SIZE);
+
+      [s.thick, g] = makeCanvas(bw, bh);
+      g.translate(-bx, -by);
+      // flesh side of the chunk
+      polyPath(g, s.tri, T * 0.6, T, 0.2, s.gx, s.gy);
+      const gr = g.createLinearGradient(bx, by, bx + bw, by + bh);
+      gr.addColorStop(0, '#f6e8b8'); gr.addColorStop(1, '#c9a259');
+      g.fillStyle = gr; g.fill();
+      g.strokeStyle = 'rgba(120,80,30,.5)'; g.lineWidth = 0.35; g.stroke();
+      // skin on top
+      g.save();
+      polyPath(g, s.tri, 0, 0, 0.2, s.gx, s.gy); g.clip();
+      g.drawImage(wholeBitmap, 0, 0, APPLE_SIZE, APPLE_SIZE);
+      g.restore();
+      polyPath(g, s.tri, 0, 0, 0.2, s.gx, s.gy);
+      g.strokeStyle = 'rgba(90,20,15,.35)'; g.lineWidth = 0.3; g.stroke();
+    }
+
+    // flesh crumbs: little lit blocks with a lighter facet
+    for (const t of crumbTemplates) {
+      const R = t.rad + 1;
+      [t.canvas, g] = makeCanvas(R * 2, R * 2);
+      g.translate(R, R);
+      polyPath(g, t.pts);
+      const light = t.tone < 0.5 ? '#fbf2d2' : '#f2e2a6', dark = t.tone < 0.5 ? '#c9a45a' : '#b88d43';
+      const gr = g.createLinearGradient(-t.rad, -t.rad, t.rad, t.rad);
+      gr.addColorStop(0, light); gr.addColorStop(1, dark);
+      g.fillStyle = gr; g.fill();
+      g.strokeStyle = 'rgba(130,90,35,.45)'; g.lineWidth = 0.3; g.stroke();
+      // top facet
+      g.save(); g.clip();
+      g.beginPath(); g.moveTo(-t.rad, -t.rad); g.lineTo(t.rad * 0.5, -t.rad); g.lineTo(-t.rad * 0.1, t.rad * 0.1); g.lineTo(-t.rad, t.rad * 0.4); g.closePath();
+      g.fillStyle = 'rgba(255,255,240,.45)'; g.fill();
+      g.restore();
+      addNoise(g, t.canvas.width, t.canvas.height);
+      t.R = R;
+    }
+  }
+
+  // ---------- the caterpillar: old storybook illustration, teal (complement of the red apples) ----------
+  let wormT = null;
+  const WORM = { w: 62, h: 44, ox: 31, oy: 25 };
+
+  function buildWorm() {
+    const [c, g] = makeCanvas(WORM.w, WORM.h);
+    g.translate(WORM.ox, WORM.oy);
+    g.lineJoin = g.lineCap = 'round';
+    const INK = '#1f3b3d';
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+    // hand-drawn blob: a slightly wobbly circle
+    const blob = (x, y, r, wob = 0.07) => {
+      const n = 22, ph = rnd() * 6;
+      g.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const a = i / n * Math.PI * 2, rr = r * (1 + wob * Math.sin(a * 3 + ph) + wob * 0.5 * (rnd() - 0.5));
+        const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * 0.96;
+        i ? g.lineTo(px, py) : g.moveTo(px, py);
+      }
+      g.closePath();
+    };
+    const ink = (w = 1.3) => {            // doubled, slightly offset line = pen drawing
+      g.strokeStyle = INK; g.lineWidth = w; g.stroke();
+      g.save(); g.translate(0.35, -0.3); g.strokeStyle = 'rgba(31,59,61,.45)'; g.lineWidth = w * 0.6; g.stroke(); g.restore();
+    };
+
+    // plump arch: tail on the left, head on the right
+    const segs = [];
+    for (let i = 0; i < 5; i++) {
+      const u = i / 4;
+      segs.push([-22 + u * 32, 6 - Math.sin(u * Math.PI) * 10 - u * 1.5, 7.2 - u * 0.1 + Math.sin(u * 3) * 0.3]);
+    }
+    const head = [21, 4, 8.6];
+
+    // little legs
+    g.strokeStyle = '#a4472f'; g.lineWidth = 1.7;
+    for (const [x, y, r] of segs) {
+      g.beginPath(); g.moveTo(x - 1, y + r - 1); g.quadraticCurveTo(x - 2.4, y + r + 2.4, x - 0.2, y + r + 3.6); g.stroke();
+    }
+
+    const bodyPart = (x, y, r, light, mid, dark) => {
+      blob(x, y, r);
+      const gr = g.createRadialGradient(x - r * 0.4, y - r * 0.5, r * 0.1, x, y, r * 1.1);
+      gr.addColorStop(0, light); gr.addColorStop(0.55, mid); gr.addColorStop(1, dark);
+      g.fillStyle = gr; g.fill();
+      g.save(); g.clip();
+      // pencil hatching on the shaded side
+      g.strokeStyle = 'rgba(25,70,72,.55)'; g.lineWidth = 0.5;
+      for (let k = -r; k < r * 1.6; k += 1.7) {
+        g.beginPath(); g.moveTo(x + r * 0.15 + k * 0.5, y + r * 1.1); g.lineTo(x + r * 0.75 + k * 0.5, y - r * 0.2 + k * 0.1);
+        g.stroke();
+      }
+      // belly band: cream, like old print inks
+      g.fillStyle = 'rgba(247,232,190,.85)';
+      g.beginPath(); g.ellipse(x - r * 0.1, y + r * 0.78, r * 0.85, r * 0.3, 0, 0, Math.PI * 2); g.fill();
+      g.restore();
+      blob(x, y, r); ink(1.3);
+    };
+    // body, tail first; segments overlap like in a woodcut
+    for (const [x, y, r] of segs) bodyPart(x, y, r, '#a7e0cb', '#4fae9d', '#27706f');
+    // ochre dabs on the back
+    g.fillStyle = 'rgba(232,181,84,.9)';
+    for (const [x, y, r] of segs) { blob(x - r * 0.05, y - r * 0.45, r * 0.24, 0.15); g.fill(); }
+    bodyPart(head[0], head[1], head[2], '#b9e8d6', '#5cbaa8', '#2e7d78');
+
+    // antennae
+    g.strokeStyle = INK; g.lineWidth = 1.2;
+    for (const s of [-1, 1]) {
+      g.beginPath(); g.moveTo(head[0] + s * 3, head[1] - 7.6);
+      g.bezierCurveTo(head[0] + s * 4.5, head[1] - 12, head[0] + s * 7, head[1] - 12.5, head[0] + s * 9, head[1] - 14.5);
+      g.stroke();
+      g.beginPath(); g.arc(head[0] + s * 9.3, head[1] - 14.8, 1.7, 0, Math.PI * 2);
+      g.fillStyle = '#d9663f'; g.fill(); ink(0.9);
+    }
+
+    // face
+    for (const s of [-1, 1]) {
+      const ex = head[0] + s * 3.6, ey = head[1] - 1.6;
+      g.beginPath(); g.ellipse(ex, ey, 2.7, 3.1, 0, 0, Math.PI * 2);
+      g.fillStyle = '#fffaf0'; g.fill(); ink(0.9);
+      g.beginPath(); g.arc(ex + s * -0.2 + 0.5, ey + 0.4, 1.35, 0, Math.PI * 2);
+      g.fillStyle = '#1a1a1a'; g.fill();
+      g.beginPath(); g.arc(ex + 0.1, ey - 0.4, 0.45, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+    }
+    g.strokeStyle = INK; g.lineWidth = 1; g.beginPath();
+    g.arc(head[0], head[1] + 1.4, 3.6, 0.18 * Math.PI, 0.82 * Math.PI); g.stroke();
+    g.fillStyle = 'rgba(224,106,92,.6)';
+    for (const s of [-1, 1]) { g.beginPath(); g.ellipse(head[0] + s * 6.3, head[1] + 2.3, 1.7, 1.1, 0, 0, Math.PI * 2); g.fill(); }
+
+    addNoise(g, c.width, c.height);
+    wormT = { canvas: c, ...WORM };
+    drawHudIcon();
+  }
+
+  // ---------- game state ----------
+  const NEED = 10;            // caterpillars to find before the poison can appears
+  const DOSE_NEED = 55;       // how much spray the apples must take to finish the game
+  const game = { found: 0, phase: 'play', dose: 0 };   // phase: play → can → cleared
+  let fallen = [], mist = [], carrying = false;
+  const $ = id => document.getElementById(id);
+  const hudN = $('hudn'), hudBar = $('bar'), canEl = $('can'), hint = $('canhint'), restartBtn = $('restart');
+
+  function drawHudIcon() {
+    if (!wormT) return;
+    const g = $('hudw').getContext('2d');
+    g.clearRect(0, 0, 92, 64);
+    g.drawImage(wormT.canvas, 0, 0, 92, 64 * wormT.h / wormT.h);
+  }
+  function updateHud(bump) {
+    hudN.textContent = game.phase === 'play' ? game.found + ' / ' + NEED : String(game.found);
+    if (bump) { hudN.classList.remove('bump'); void hudN.offsetWidth; hudN.classList.add('bump'); }
+    hudBar.style.opacity = game.phase === 'can' && game.dose > 0 ? 1 : 0;
+    hudBar.firstElementChild.style.width = Math.min(100, game.dose / DOSE_NEED * 100) + '%';
+  }
+
+  // the caterpillar lives in one apple at a time; it only shows up when that apple is crumbled
+  function giveWorm(a) { a.hasWorm = true; }
+  function moveWorm(from) {
+    const others = apples.filter(a => a !== from);
+    const whole = others.filter(a => a.state === 'whole');
+    const pool = whole.length ? whole : others;
+    giveWorm(pool[Math.floor(Math.random() * pool.length)]);
+  }
+  // the found caterpillar pops out of the crumbling apple and falls
+  function releaseWorm(a, now) {
+    a.hasWorm = false;
+    game.found++;
+    updateHud(true);
+    fallen.push({
+      x: a.x + body.cx + body.rx * 0.02, y: a.y + body.cy + body.ry * 0.3,
+      spawnAt: now + 170, live: false, vx: 0, vy: 0, rot: 0, vr: 0, onFloor: false, dying: false, k: 1, ph: Math.random() * 6,
+    });
+    if (game.phase === 'play') moveWorm(a);
+    if (game.phase === 'play' && game.found >= NEED) showCan();
+  }
+
+  // ---------- poison can ----------
+  let canHome = { x: 40, y: 0 };
+  const NOZ = { x: 7.2, y: -43.1 };       // nozzle offset from the can's centre when tilted by TILT
+  const TILT = 20;
+  function placeCan(cx, cy, angle) {
+    canEl.style.transform = `translate(${cx - 32}px, ${cy - 52}px) rotate(${angle}deg)`;
+  }
+  function homePos() { canHome = { x: 50, y: window.innerHeight - 100 }; }
+  function showCan() {
+    game.phase = 'can';
+    homePos();
+    canEl.classList.add('show', 'idle');
+    placeCan(canHome.x, canHome.y, 0);
+    hint.style.display = 'block';
+    updateHud();
+  }
+  canEl.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    carrying = true;
+    try { canEl.setPointerCapture(e.pointerId); } catch (_) {}
+    canEl.classList.remove('idle', 'back'); canEl.classList.add('carry');
+    hint.style.display = 'none';
+    pointer.x = pointer.y = -1e6; pointer.speed = 0;
+    moveCan(e.clientX, e.clientY);
+  });
+  function dropCan() {
+    if (!carrying) return;
+    carrying = false;
+    canEl.classList.remove('carry'); canEl.classList.add('back', 'idle');
+    placeCan(canHome.x, canHome.y, 0);
+  }
+  window.addEventListener('pointerup', dropCan);
+  window.addEventListener('pointercancel', dropCan);
+  let nozzle = { x: 0, y: 0 };
+  function moveCan(px, py) {
+    nozzle = { x: px, y: py };
+    placeCan(px - NOZ.x, py - NOZ.y, TILT);
+  }
+
+  function finishGame() {
+    game.phase = 'cleared';
+    carrying = false;
+    canEl.classList.remove('show', 'idle', 'carry', 'back');
+    hint.style.display = 'none';
+    apples.forEach(a => { a.hasWorm = false; });
+    for (const f of fallen) { f.dying = true; f.dieT = Math.random() * 0.25; }
+    updateHud();
+    setTimeout(() => restartBtn.classList.add('show'), 900);
+  }
+  function resetGame() {
+    fallen = []; mist = []; carrying = false;
+    Object.assign(game, { found: 0, phase: 'play', dose: 0 });
+    canEl.classList.remove('show', 'idle', 'carry', 'back');
+    hint.style.display = 'none';
+    restartBtn.classList.remove('show');
+    makeApples();
+    updateHud();
+  }
+  restartBtn.addEventListener('click', resetGame);
+
+  function makeApples() {
+    apples = LAYOUT.map(([x, y]) => {
+      const pieces = shardTemplates.map(t => ({ kind: 'skin', t, hx: t.gx - body.cx, hy: t.gy - body.cy, rad: t.rad * 0.5 }));
+      for (let i = 0; i < CRUMBS; i++) {
+        let px, py, tries = 0;
+        do { px = rand(body.cx - body.rx, body.cx + body.rx); py = rand(body.cy - body.ry, body.cy + body.ry); tries++; }
+        while ((alphaAt(px, py) < 220 || inCore(px, py)) && tries < 200);
+        const t = crumbTemplates[Math.floor(Math.random() * crumbTemplates.length)];
+        pieces.push({ kind: 'crumb', t, hx: px - body.cx, hy: py - body.cy, rad: t.rad * 0.8 });
+      }
+      for (const p of pieces) Object.assign(p, { x: p.hx, y: p.hy, vx: 0, vy: 0, rot: 0, vr: 0, free: false, detachAt: 0, delay: 0 });
+      // skin last so it is drawn on top of the crumbs
+      pieces.sort((a, b) => (a.kind === 'skin') - (b.kind === 'skin'));
+      return { x, y, scale: 1, shake: 0, hoverT: 0, jx: 0, jy: 0, jr: 0, state: 'whole', awaySince: 0, crumbledAt: 0, returnStart: 0, pieces, hasWorm: false };
+    });
+    // a different apple hosts the caterpillar on every visit
+    giveWorm(apples[Math.floor(Math.random() * apples.length)]);
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const W = window.innerWidth, H = window.innerHeight;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    S = Math.max(0.5, Math.min(Math.min(W / (FRAME.w + 60), H / (FRAME.h + 60)), 3));
+    ox = (W - FRAME.w * S) / 2; oy = (H - FRAME.h * S) / 2;
+    if (corePath) buildBitmaps();
+    if (game.phase === 'can' && !carrying) { homePos(); placeCan(canHome.x, canHome.y, 0); }
+  }
+
+  // ---------- input ----------
+  const pointer = { x: -1e6, y: -1e6, px: -1e6, py: -1e6, vx: 0, vy: 0, speed: 0, t: 0, inside: false };
+
+  function onMove(e) {
+    if (carrying) { moveCan(e.clientX, e.clientY); return; }
+    const now = performance.now();
+    const x = (e.clientX - ox) / S, y = (e.clientY - oy) / S;
+    const dt = Math.max(1, now - pointer.t);
+    if (pointer.inside) {
+      pointer.vx = pointer.vx * 0.5 + (x - pointer.x) / dt * 0.5;
+      pointer.vy = pointer.vy * 0.5 + (y - pointer.y) / dt * 0.5;
+      pointer.speed = Math.hypot(pointer.vx, pointer.vy);
+      pointer.px = pointer.x; pointer.py = pointer.y;
+    } else {
+      pointer.px = x; pointer.py = y; pointer.vx = pointer.vy = pointer.speed = 0;
+    }
+    pointer.x = x; pointer.y = y; pointer.t = now; pointer.inside = true;
+    checkHits(now);
+  }
+  function onLeave() { pointer.inside = false; pointer.x = pointer.y = -1e6; pointer.speed = 0; }
+
+  window.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerdown', onMove);
+  document.addEventListener('pointerleave', onLeave);
+  window.addEventListener('blur', onLeave);
+  window.addEventListener('resize', resize);
+
+  function segDist(ax, ay, bx, by, cx, cy) {
+    const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    const t = L2 ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / L2)) : 0;
+    return Math.hypot(ax + dx * t - cx, ay + dy * t - cy);
+  }
+
+  function checkHits(now) {
+    if (pointer.speed < EXPLODE_SPEED || !apples.length) return;
+    for (const a of apples) {
+      if (a.state === 'crumbled') continue;
+      const cx = a.x + body.cx, cy = a.y + body.cy;
+      if (segDist(pointer.px, pointer.py, pointer.x, pointer.y, cx, cy) < body.r * a.scale * 1.05) crumble(a, now);
+    }
+  }
+
+  function crumble(a, now) {
+    a.state = 'crumbled';
+    a.crumbledAt = now;
+    a.awaySince = 0;
+    const cx = a.x + body.cx, cy = a.y + body.cy;
+    const sp0 = pointer.speed || 1;
+    const mdx = pointer.vx / sp0, mdy = pointer.vy / sp0;
+    const push = Math.min(2, 0.7 + pointer.speed);
+    const ex = pointer.x, ey = pointer.y;
+    if (a.hasWorm) releaseWorm(a, now);
+    const sc = a.scale;
+    a.scale = 1;
+    a.shake = 0;
+    if (!pointer.speed) { pointer.vx = pointer.vy = 0; }
+    for (const p of a.pieces) {
+      p.x *= sc; p.y *= sc;
+      const wx = cx + p.x, wy = cy + p.y;
+      let rx = wx - ex, ry = wy - ey;
+      const L = Math.hypot(rx, ry) || 1; rx /= L; ry /= L;
+      // pieces close to the cursor break off first → crumbling wave through the apple
+      p.free = false;
+      p.detachAt = now + L * 3.2 + rand(0, 90);
+      const sp = rand(40, 190) * push * (p.kind === 'crumb' ? 1.15 : 1);
+      p.lvx = (rx * 0.7 + mdx * 0.55 + rand(-0.35, 0.35)) * sp;
+      p.lvy = (ry * 0.7 + mdy * 0.55 + rand(-0.35, 0.35)) * sp - rand(30, 110);
+      p.lvr = rand(-1, 1) * (p.kind === 'crumb' ? 18 : 10);
+    }
+  }
+
+  // ---------- simulation ----------
+  let last = performance.now();
+  function step(now) {
+    const dt = Math.min(0.033, (now - last) / 1000);
+    last = now;
+    const W = window.innerWidth, H = window.innerHeight;
+
+    for (const a of apples) {
+      const cx = a.x + body.cx, cy = a.y + body.cy;
+      const dist = Math.hypot(pointer.x - cx, pointer.y - cy);
+
+      if (a.state === 'whole') {
+        const hov = dist < body.r * 1.1;
+        a.scale += ((hov ? HOVER_SCALE : 1) - a.scale) * (1 - Math.exp(-dt * 12));
+        // shake: fades in while hovered, fades out smoothly after
+        a.shake += ((hov ? 1 : 0) - a.shake) * (1 - Math.exp(-dt * (hov ? 14 : 8)));
+        // hovering long enough → the shaking apple bursts
+        a.hoverT = hov ? a.hoverT + dt : 0;
+        if (a.hoverT > HOVER_BURST) { a.hoverT = 0; a.shake = 0; a.jx = a.jy = a.jr = 0; crumble(a, now); continue; }
+        const t = now / 1000;
+        a.jx = a.shake * (Math.sin(t * 61) + Math.sin(t * 97 + 1.3) * 0.6) * SHAKE_POS;
+        a.jy = a.shake * (Math.sin(t * 73 + 2.1) + Math.sin(t * 89 + 0.4) * 0.6) * SHAKE_POS;
+        a.jr = a.shake * (Math.sin(t * 53 + 0.7) + Math.sin(t * 83) * 0.5) * SHAKE_ROT;
+        continue;
+      }
+
+      // floor & walls (viewport edges) in this apple's local coordinates
+      const floor = (H - oy) / S - cy, left = -ox / S - cx, right = (W - ox) / S - cx;
+
+      if (a.state === 'crumbled') {
+        if (dist < body.r * 2) a.awaySince = 0;
+        else if (!a.awaySince) a.awaySince = now;
+        for (const p of a.pieces) {
+          if (!p.free) {
+            if (now < p.detachAt) continue;
+            p.free = true; p.vx = p.lvx; p.vy = p.lvy; p.vr = p.lvr;
+          }
+          p.vy += GRAVITY * dt;
+          const drag = Math.exp(-dt * (p.kind === 'crumb' ? 0.9 : 0.6));
+          p.vx *= drag; p.vy *= drag;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+          if (p.y > floor - p.rad) {
+            p.y = floor - p.rad;
+            if (p.vy > 0) {
+              p.vy = p.vy > 60 ? -p.vy * rand(0.2, 0.35) : 0;
+              p.vx *= 0.55; p.vr *= 0.45;
+              if (Math.abs(p.vx) < 4) p.vx = 0;
+            }
+          }
+          if (p.x < left + p.rad) { p.x = left + p.rad; p.vx = Math.abs(p.vx) * 0.4; }
+          if (p.x > right - p.rad) { p.x = right - p.rad; p.vx = -Math.abs(p.vx) * 0.4; }
+        }
+        if (a.awaySince && now - a.awaySince > RETURN_DELAY && now - a.crumbledAt > MIN_CRUMBLED) {
+          a.state = 'returning';
+          a.returnStart = now;
+          for (const p of a.pieces) { p.delay = rand(0, 0.45); if (!p.free) { p.vx = p.vy = p.vr = 0; } p.free = true; }
+        }
+      } else if (a.state === 'returning') {
+        const ts = (now - a.returnStart) / 1000;
+        let done = true;
+        for (const p of a.pieces) {
+          if (ts < p.delay) { done = false; continue; }
+          const k = 55, c = 2 * Math.sqrt(k);
+          p.vx += (k * (p.hx - p.x) - c * p.vx) * dt;
+          p.vy += (k * (p.hy - p.y) - c * p.vy) * dt;
+          p.vr += (k * (0 - p.rot) - c * p.vr) * dt;
+          p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
+          if (Math.abs(p.hx - p.x) > 0.2 || Math.abs(p.hy - p.y) > 0.2 || Math.abs(p.rot) > 0.01 || Math.hypot(p.vx, p.vy) > 2) done = false;
+        }
+        if (done) {
+          a.state = 'whole';
+          for (const p of a.pieces) Object.assign(p, { x: p.hx, y: p.hy, vx: 0, vy: 0, rot: 0, vr: 0, free: false });
+        }
+      }
+    }
+
+    stepWorms(dt, now, W, H);
+    stepMist(dt, now);
+    draw();
+    requestAnimationFrame(step);
+  }
+
+  // caterpillars that fell out of apples
+  function stepWorms(dt, now, W, H) {
+    const floorY = (H - oy) / S - 19, left = -ox / S + 20, right = (W - ox) / S - 20;
+    for (const f of fallen) {
+      if (f.dying) {
+        f.dieT = (f.dieT || 0) + dt;
+        f.k = Math.max(0, 1 - Math.max(0, f.dieT - 0.15) / 0.8);
+        if (!f.puffed && f.dieT > 0.15) { f.puffed = true; puff(ox + f.x * S, oy + f.y * S); }
+        continue;
+      }
+      if (!f.live) {
+        if (now < f.spawnAt) continue;
+        f.live = true;
+        f.vx = rand(-110, 110); f.vy = -rand(230, 330); f.vr = rand(-6, 6);
+      }
+      f.vy += GRAVITY * dt;
+      f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
+      if (f.x < left) { f.x = left; f.vx = Math.abs(f.vx) * 0.5; }
+      if (f.x > right) { f.x = right; f.vx = -Math.abs(f.vx) * 0.5; }
+      if (f.y > floorY) {
+        f.y = floorY;
+        if (f.vy > 70) { f.vy *= -0.38; f.vr *= 0.5; } else { f.vy = 0; f.onFloor = true; }
+        f.vx *= 0.7;
+      }
+      if (f.onFloor) {
+        f.vx *= Math.exp(-dt * 6); f.vr = 0;
+        const r = ((f.rot + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        f.rot = r * Math.exp(-dt * 10);
+      }
+    }
+    fallen = fallen.filter(f => !(f.dying && f.k <= 0));
+  }
+
+  // spray mist
+  function puff(x, y) {
+    for (let i = 0; i < 10; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(20, 90);
+      mist.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 20, age: 0, life: rand(0.5, 0.9), r0: 5, r1: rand(14, 24), puff: true });
+    }
+  }
+  function stepMist(dt, now) {
+    if (carrying) {
+      const n = Math.max(1, Math.round(120 * dt + Math.random()));
+      const ang = (180 + TILT) * Math.PI / 180;           // out of the nozzle, up and to the left
+      for (let i = 0; i < n; i++) {
+        const a = ang + rand(-0.32, 0.32), sp = rand(260, 420);
+        mist.push({ x: nozzle.x, y: nozzle.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0, life: rand(0.55, 0.9), r0: 3, r1: rand(16, 28) });
+      }
+    }
+    const circles = game.phase === 'can' ? apples.map(a => [ox + (a.x + body.cx) * S, oy + (a.y + body.cy) * S, body.r * S * 1.05]) : [];
+    let hit = 0;
+    for (const m of mist) {
+      m.age += dt;
+      m.x += m.vx * dt; m.y += m.vy * dt;
+      const f = Math.exp(-dt * (m.puff ? 2 : 3.2));
+      m.vx *= f; m.vy *= f;
+      if (!m.puff && circles.some(([cx, cy, r]) => Math.hypot(m.x - cx, m.y - cy) < r)) hit++;
+    }
+    mist = mist.filter(m => m.age < m.life);
+    if (game.phase === 'can' && carrying) {
+      game.dose += hit * dt;
+      updateHud();
+      if (game.dose >= DOSE_NEED) finishGame();
+    }
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!wholeBitmap) return;
+    // whole apples first, so crumbs falling from upper rows land in front of them
+    const order = [...apples].sort((a, b) => (a.state !== 'whole') - (b.state !== 'whole'));
+    for (const a of order) {
+      const cx = ox + (a.x + body.cx) * S, cy = oy + (a.y + body.cy) * S;
+      const k = S * a.scale;
+      if (a.state === 'whole') {
+        const c = Math.cos(a.jr) * dpr * k, s = Math.sin(a.jr) * dpr * k;
+        ctx.setTransform(c, s, -s, c, dpr * (cx + a.jx * S), dpr * (cy + a.jy * S));
+        ctx.drawImage(wholeBitmap, -body.cx, -body.cy, APPLE_SIZE, APPLE_SIZE);
+        continue;
+      }
+      ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * cx, dpr * cy);
+      ctx.drawImage(coreBitmap, -body.cx, -body.cy, APPLE_SIZE, APPLE_SIZE);
+      for (const p of a.pieces) {
+        const c = Math.cos(p.rot) * dpr * S, s = Math.sin(p.rot) * dpr * S;
+        ctx.setTransform(c, s, -s, c, dpr * (cx + p.x * S), dpr * (cy + p.y * S));
+        if (p.kind === 'worm') {
+          ctx.drawImage(wormT.canvas, -wormT.ox, -wormT.oy, wormT.w, wormT.h);
+        } else if (p.kind === 'crumb') {
+          ctx.drawImage(p.t.canvas, -p.t.R, -p.t.R, p.t.R * 2, p.t.R * 2);
+        } else {
+          const away = Math.abs(p.x - p.hx) + Math.abs(p.y - p.hy) > 1.5 || Math.abs(p.rot) > 0.05;
+          ctx.drawImage(away ? p.t.thick : p.t.flat, -p.t.ox, -p.t.oy, p.t.w, p.t.h);
+        }
+      }
+    }
+
+    // caterpillars that fell out
+    const t = performance.now() / 1000;
+    for (const f of fallen) {
+      if (!f.live && !f.dying) continue;
+      const wig = f.onFloor || f.dying ? Math.sin(t * 6 + f.ph) : 0;
+      const kk = S * f.k * (1 + 0.04 * wig);
+      const c = Math.cos(f.rot) * dpr * kk, s = Math.sin(f.rot) * dpr * kk;
+      ctx.globalAlpha = f.dying ? f.k : 1;
+      ctx.setTransform(c, s, -s * (1 - 0.06 * wig), c * (1 - 0.06 * wig), dpr * (ox + f.x * S), dpr * (oy + f.y * S));
+      ctx.drawImage(wormT.canvas, -wormT.ox, -wormT.oy, wormT.w, wormT.h);
+    }
+    ctx.globalAlpha = 1;
+
+    // spray mist
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const m of mist) {
+      const u = m.age / m.life, r = m.r0 + (m.r1 - m.r0) * Math.sqrt(u);
+      const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, r);
+      const a = (1 - u) * (m.puff ? 0.5 : 0.38);
+      g.addColorStop(0, `rgba(150,226,205,${a})`); g.addColorStop(1, 'rgba(150,226,205,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  img.onload = () => {
+    analyse();
+    resize();
+    makeApples();
+    requestAnimationFrame(t => { last = t; step(t); });
+  };
+  resize();
+})();
+</script>
+</body>
+</html>

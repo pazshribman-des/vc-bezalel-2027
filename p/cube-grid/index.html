@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube Grid</title>
+<style>
+  @property --shade { syntax: "<number>"; inherits: true; initial-value: 0; }
+
+  /* Layout from Figma frame "MacBook Pro 16" - 1" (1728 × 1117):
+     a 805 × 805 block, centred, 5 × 5 circles of 133 px with 35 px gaps. */
+  :root {
+    --n: 5;                                   /* grid is n × n */
+    --size: min(calc(100vh * 805 / 1117), calc(100vw * 805 / 1728));
+    --half: calc(var(--size) / 2);
+    --gap: calc(var(--size) * 35 / 805);
+    --bg: #000000;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* ---------- 3D cube ---------- */
+  .scene {
+    width: var(--size);
+    height: var(--size);
+    perspective: calc(var(--size) * 3);
+  }
+  .cube {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transform-style: preserve-3d;
+    transform: translateZ(calc(var(--half) * -1));
+  }
+  .face {
+    position: absolute;
+    inset: 0;
+    background: var(--bg);
+    backface-visibility: hidden;
+    display: grid;
+    grid-template-columns: repeat(var(--n), 1fr);
+    grid-template-rows: repeat(var(--n), 1fr);
+    gap: var(--gap);
+  }
+  .face.front  { transform: translateZ(var(--half)); }
+  .face.next   { visibility: hidden; }
+  .face.next[data-side="right"]  { transform: rotateY(90deg)  translateZ(var(--half)); }
+  .face.next[data-side="left"]   { transform: rotateY(-90deg) translateZ(var(--half)); }
+  .face.next[data-side="top"]    { transform: rotateX(90deg)  translateZ(var(--half)); }
+  .face.next[data-side="bottom"] { transform: rotateX(-90deg) translateZ(var(--half)); }
+
+  /* darkens the face turning away so the cube reads as a solid */
+  .face::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: var(--shade, 0);
+    pointer-events: none;
+  }
+
+  /* ---------- cells & shapes ---------- */
+  .cell {
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  .s {
+    width: 100%;
+    height: 100%;
+    background: var(--color);
+    transition: transform .25s ease;
+  }
+  .front .cell:hover .s { transform: scale(1.08); }
+
+  [data-shape="circle"]   .s { border-radius: 50%; }
+  [data-shape="square"]   .s { }
+  [data-shape="triangle"] .s { clip-path: polygon(50% 4%, 98% 92%, 2% 92%); }
+  [data-shape="diamond"]  .s { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  [data-shape="cross"]    .s { clip-path: polygon(34% 0,66% 0,66% 34%,100% 34%,100% 66%,66% 66%,66% 100%,34% 100%,34% 66%,0 66%,0 34%,34% 34%); }
+  [data-shape="star"]     .s { clip-path: polygon(50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%); }
+  [data-shape="hexagon"]  .s { clip-path: polygon(25% 6%,75% 6%,100% 50%,75% 94%,25% 94%,0 50%); }
+  [data-shape="ring"]     .s { border-radius: 50%; background: transparent;
+                               box-shadow: inset 0 0 0 calc(var(--size) / var(--n) * 0.16) var(--color); }
+  [data-shape="half"]     .s { border-radius: 50% 50% 0 0 / 100% 100% 0 0; height: 50%; align-self: end; margin-bottom: 25%; }
+
+  /* ---------- invert (pinch) ---------- */
+  .invert {
+    position: fixed;
+    inset: 0;
+    background: #fff;
+    mix-blend-mode: difference;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .35s ease;
+    z-index: 10;
+  }
+  body.inverted .invert { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="scene">
+  <div class="cube" id="cube">
+    <div class="face front" id="front"></div>
+    <div class="face next"  id="next"></div>
+  </div>
+</div>
+
+<div class="invert"></div>
+
+<script>
+  const N = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--n"));
+
+  // Edit these two lists to design your own sequence.
+  const SHAPES = ["circle", "square", "triangle", "diamond", "cross", "star", "hexagon", "ring", "half"];
+  const COLORS = ["#001AE2", "#ff3b1f", "#f2b705", "#00a36c", "#ff4fa3", "#ffffff", "#7b3cff", "#ff7a00", "#00b3d6"];
+
+  const DURATION = 950; // ms
+  const cube  = document.getElementById("cube");
+  const front = document.getElementById("front");
+  const next  = document.getElementById("next");
+
+  let step = 0;
+  let busy = false;
+
+  function fill(face) {
+    for (let i = 0; i < N * N; i++) {
+      const c = document.createElement("div");
+      c.className = "cell";
+      c.innerHTML = '<div class="s"></div>';
+      face.appendChild(c);
+    }
+  }
+  fill(front);
+  fill(next);
+
+  function paint(face, k) {
+    face.dataset.shape = SHAPES[k % SHAPES.length];
+    face.style.setProperty("--color", COLORS[k % COLORS.length]);
+  }
+  paint(front, 0);
+
+  const SIDES = ["right", "left", "top", "bottom"];
+  const randomSide = () => SIDES[Math.floor(Math.random() * SIDES.length)];
+
+  const ROT = {
+    right:  a => `rotateY(${-a}deg)`,
+    left:   a => `rotateY(${a}deg)`,
+    top:    a => `rotateX(${-a}deg)`,
+    bottom: a => `rotateX(${a}deg)`,
+  };
+
+  function turn(side) {
+    if (busy) return;
+    busy = true;
+    step++;
+
+    paint(next, step);
+    next.dataset.side = side;
+    next.style.visibility = "visible";
+
+    const h = front.offsetWidth / 2;
+    const t = a => `translateZ(${-h}px) ${ROT[side](a)}`;
+    const mid = `translateZ(${-h * 1.55}px) ${ROT[side](45)}`;
+
+    const anim = cube.animate(
+      [{ transform: t(0) }, { transform: mid, offset: .5 }, { transform: t(90) }],
+      { duration: DURATION, easing: "cubic-bezier(.65,0,.35,1)" }
+    );
+    front.animate([{ "--shade": 0 }, { "--shade": .5 }], { duration: DURATION, easing: "ease-in" });
+    next.animate([{ "--shade": .5 }, { "--shade": 0 }], { duration: DURATION, easing: "ease-out" });
+
+    anim.onfinish = () => {
+      paint(front, step);
+      next.style.visibility = "hidden";
+      busy = false;
+    };
+  }
+
+  // Click any shape → the cube turns in a random direction.
+  front.addEventListener("click", e => {
+    if (e.target.closest(".cell")) turn(randomSide());
+  });
+
+  // Trackpad: the cube follows your fingers.
+  // Swipe up → the grid rolls up, swipe left → it rolls left, and so on.
+  // One swipe = one turn: a new turn is only accepted once the previous
+  // swipe (including its momentum) has come to rest.
+  const THRESHOLD = 30;   // how far you must swipe before it turns
+  const REST = 160;       // ms of stillness that ends a swipe
+  let accX = 0, accY = 0, armed = true, restTimer;
+
+  // Pinch: spread fingers → inverted colours, pinch together → normal.
+  const setInverted = on => document.body.classList.toggle("inverted", on);
+  const PINCH = 8;        // how far you must pinch before it switches
+  let accZoom = 0, zoomTimer;
+
+  // Safari reports pinches as gesture events.
+  addEventListener("gesturestart", e => e.preventDefault());
+  addEventListener("gesturechange", e => {
+    e.preventDefault();
+    if (e.scale > 1.1) setInverted(true);
+    if (e.scale < 0.9) setInverted(false);
+  });
+
+  addEventListener("wheel", e => {
+    e.preventDefault();
+
+    // Chrome, Edge and Firefox report a pinch as a wheel event with ctrlKey.
+    if (e.ctrlKey) {
+      clearTimeout(zoomTimer);
+      zoomTimer = setTimeout(() => { accZoom = 0; }, REST);
+      accZoom += e.deltaY;
+      if (Math.abs(accZoom) >= PINCH) {
+        setInverted(accZoom < 0);
+        accZoom = 0;
+      }
+      return;             // a pinch never turns the cube
+    }
+
+    clearTimeout(restTimer);
+    restTimer = setTimeout(() => { armed = true; accX = accY = 0; }, REST);
+    if (!armed || busy) return;
+
+    accX += e.deltaX;
+    accY += e.deltaY;
+    if (Math.max(Math.abs(accX), Math.abs(accY)) < THRESHOLD) return;
+
+    const side = Math.abs(accX) > Math.abs(accY)
+      ? (accX > 0 ? "right" : "left")
+      : (accY > 0 ? "bottom" : "top");
+    armed = false;
+    accX = accY = 0;
+    turn(side);
+  }, { passive: false });
+
+  addEventListener("keydown", e => {
+    const map = { ArrowRight: "right", ArrowLeft: "left", ArrowUp: "top", ArrowDown: "bottom" };
+    if (map[e.key]) turn(map[e.key]);
+    if (e.key === " ") turn(randomSide());
+    if (e.code === "KeyI") document.body.classList.toggle("inverted");
+  });
+</script>
+</body>
+</html>

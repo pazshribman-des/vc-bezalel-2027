@@ -1,0 +1,960 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>שקית תפוזים</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #c8ded0; }
+  body { display: grid; place-items: center; }
+  canvas {
+    display: block;
+    touch-action: manipulation;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  canvas:focus-visible { outline: 2px solid #c4663c; outline-offset: -2px; }
+</style>
+</head>
+<body>
+<canvas id="stage" tabindex="0" role="button" aria-label="שקית תפוזים. לחיצה מוסיפה תפוז"></canvas>
+<script>
+// שקית תפוזים. הפריים בפיגמה: "iPhone 16 & 17 Pro - 2" (node 1:25), בגודל 402×874.
+// כל המידות כאן הן ביחידות של הפריים.
+
+const W = 402, H = 874;
+
+// ---------- הגדרות שאפשר לשחק איתן ----------
+const SETTINGS = {
+  clicksToTear: [8, 11], // אחרי כמה תפוזים נקרעת, אקראי בטווח
+  firstDay: 435,
+  gravity: 1500,
+  squish: 0.9,       // כמה תפוזים יכולים להידחס זה לתוך זה (1 = בכלל לא)
+
+  // אלסטיות השקית
+  stiffness: 95,    // קשיחות. נמוך יותר = רכה ונמתחת יותר
+  damping: 3.8,      // כמה מהר הנדנוד נרגע. נמוך יותר = מתנדנדת יותר זמן
+  weightPush: 22,    // כמה משקל התפוזים מותח את הדופן
+  impactPush: 0.45,  // כמה חזקה המכה של תפוז נוחת
+  expand: 1,         // כמה השקית מתרחבת כשהיא מלאה (0 = בכלל לא)
+  sag: 200,          // כמה השקית קופצת מטה כשתפוז נכנס
+};
+
+// ---------- סוגי פריטים ----------
+// כדי למלא את השקית בדברים אחרים: להוסיף כאן סוג חדש עם first (הפריטים הראשונים),
+// added (כל השאר) ו-draw (איך מציירים פריט), ולשנות את ITEM.
+// angle של כתם הגבעול במעלות; at הוא המיקום שלו ביחס למרכז, כחלק מהרדיוס.
+const ORANGE_LOOKS = {
+  a: { core: '#cc4a28', mid: '#d35730', rim: '#e2bd7c', light: [-0.25, -0.3], stem: { at: [-0.44, -0.62], angle: 95 } },
+  b: { core: '#ee9442', mid: '#ec8a36', rim: '#e8963f', light: [0.25, 0.1], pink: true, stem: { at: [0.38, -0.6], angle: 0 } },
+  c: { core: '#ca4928', mid: '#d25730', rim: '#e0bb78', light: [0.0, 0.3], stem: { at: [-0.12, 0.75], angle: -32 } },
+  d: { core: '#cd4a27', mid: '#d5552e', rim: '#e3b870', light: [0.3, -0.28], stem: { at: [0.62, -0.44], angle: 8 } },
+};
+
+const ITEM_TYPES = {
+  orange: {
+    // ארבעת הראשונים בגדלים ובצבעים של הקומפוזיציה בפיגמה
+    first: [
+      { look: 'd', r: 90 },
+      { look: 'c', r: 89.5 },
+      { look: 'a', r: 89 },
+      { look: 'b', r: 58.4 },
+    ],
+    added: { looks: ['a', 'b', 'c', 'd'], radius: [40, 55] },
+    draw: drawOrangeSprite,
+  },
+};
+const ITEM = ITEM_TYPES.orange;
+
+// ---------- קו השקית (הועתק מ-assets/bag.svg) ----------
+const BAG_ORIGIN = { x: 33.3, y: 244.54 };
+const OUTLINE = 'M159.533 1.06936C91.4332 122.799 54.1289 191.165 0.50985 314.321L20.3327 525.468C27.7862 589.11 107.482 606.884 151.384 584.22L316.034 467.794C351.286 421.947 353.78 394.156 329.124 341.034L159.533 1.06936Z';
+// צורת הידית הקדמית והחור שבתוכה, למילוי השקוף
+const HANDLE_OUTER = 'M168.324 77.0332L224.209 172.981L210.874 204.651C214.047 218.816 217.049 234.036 220.141 251.166L203.177 270.294L140.605 304.353L99.418 288.512L78.0325 222.771C99.1819 164.458 111.633 130.943 136.281 83.9036L139.916 75.0341C148.243 70.8558 152.1 69.7329 157.824 71.765C162.278 72.3228 166.338 73.9806 168.324 77.0332Z';
+const HANDLE_HOLE = 'M136.281 83.9036L139.916 77.0332C141.503 73.0564 150.237 70.8149 157.824 71.765C162.278 72.3228 166.338 73.9806 168.324 77.0332C189.422 126.558 200.977 160.468 210.874 204.651L199.626 231.365L168.324 234.053L124.726 231.365L105.905 216L102.832 189.881L112.05 143.021Z';
+
+function parsePath(d) {
+  return d.match(/[MCLZ][^MCLZ]*/g).map((part) => {
+    const nums = (part.slice(1).match(/-?\d*\.?\d+/g) || []).map(Number);
+    const points = [];
+    for (let i = 0; i < nums.length; i += 2) {
+      points.push([nums[i] + BAG_ORIGIN.x, nums[i + 1] + BAG_ORIGIN.y]);
+    }
+    return { cmd: part[0], points };
+  });
+}
+
+const SHAPES = {
+  outline: parsePath(OUTLINE),
+  outer: parsePath(HANDLE_OUTER),
+  hole: parsePath(HANDLE_HOLE),
+};
+
+// הקווים מפורקים לנקודות צפופות, כדי שגם קטע ישר יוכל להתעקם
+function densify(shape, spacing) {
+  const subpaths = [];
+  let current, last;
+  const lineTo = (to) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(to[0] - last[0], to[1] - last[1]) / spacing));
+    for (let i = 1; i <= steps; i++) {
+      current.points.push([last[0] + (to[0] - last[0]) * i / steps, last[1] + (to[1] - last[1]) * i / steps]);
+    }
+    last = to;
+  };
+  for (const { cmd, points } of shape) {
+    if (cmd === 'M') {
+      subpaths.push(current = { points: [points[0]], closed: false });
+      last = points[0];
+    } else if (cmd === 'L') {
+      lineTo(points[0]);
+    } else if (cmd === 'C') {
+      const [p1, p2, p3] = points, p0 = last;
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16, u = 1 - t;
+        lineTo([0, 1].map((k) => u*u*u*p0[k] + 3*u*u*t*p1[k] + 3*u*t*t*p2[k] + t*t*t*p3[k]));
+      }
+    } else {
+      current.closed = true;
+    }
+  }
+  return subpaths;
+}
+
+const SMOOTH = Object.fromEntries(Object.entries(SHAPES).map(([name, shape]) => [name, densify(shape, 8)]));
+const WALL = densify(SHAPES.outline, 18)[0].points;
+
+// ---------- אלסטיות ----------
+const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+
+// נקודות קפיציות לאורך הדופן. כל אחת יכולה לזוז החוצה או פנימה.
+const NODES = densify(SHAPES.outline, 34)[0].points.map(([x, y]) => {
+  const d = Math.hypot(x - 206, y - 620) || 1;
+  // החלק העליון תלוי ולכן כמעט לא זז
+  return { x, y, nx: (x - 206) / d, ny: (y - 620) / d, free: smooth((y - 300) / 200), o: 0, v: 0 };
+});
+const sag = { o: 0, v: 0 };  // תנודה אנכית של כל השקית
+
+const nearness = (node, x, y) => Math.exp(-((x - node.x) ** 2 + (y - node.y) ** 2) / (2 * 42 * 42));
+
+function pushWall(x, y, force) {
+  for (const node of NODES) node.v += force * nearness(node, x, y) * node.free;
+}
+
+function springs(dt) {
+  const { stiffness, damping } = SETTINGS;
+  const n = NODES.length;
+  const neighbors = NODES.map((_, i) => (NODES[(i + n - 1) % n].o + NODES[(i + 1) % n].o) / 2);
+  NODES.forEach((node, i) => {
+    node.v += (-stiffness * node.o + stiffness * 1.5 * (neighbors[i] - node.o) - damping * node.v) * dt;
+    node.o = Math.max(-14, Math.min(26, node.o + node.v * dt));
+  });
+  sag.v += (-stiffness * 0.8 * sag.o - damping * 0.8 * sag.v) * dt;
+  sag.o += sag.v * dt;
+}
+
+// מיקום נקודה בשקית: עומס קבוע + קפיצים
+function warp([x, y], load) {
+  const bulge = smooth((y - 320) / 420);
+  // הבטן העליונה, איפה שהתפוזים החדשים נערמים, מתרחבת הכי הרבה
+  const belly = Math.exp(-(((y - 500) / 135) ** 2));
+  const widen = load * SETTINGS.expand * (0.34 * belly + 0.13 * bulge);
+  let wx = 206 + (x - 206) * (1 + widen - sag.o * 0.0022 * bulge);
+  let wy = y + (12 * load + sag.o) * bulge;
+  let sum = 0, dx = 0, dy = 0;
+  for (const node of NODES) {
+    const w = nearness(node, x, y);
+    sum += w;
+    dx += w * node.o * node.nx;
+    dy += w * node.o * node.ny;
+  }
+  const total = Math.max(1, sum);
+  let fy = wy + dy / total;
+  // גבול רך כלפי מטה, כדי שהתחתית לא תכסה את הטקסט
+  if (fy > 840) fy = 840 + 13 * Math.tanh((fy - 840) / 13);
+  // גבול רך בצדדים, כדי שהשקית לא תצא מהמסך
+  let fx = wx + dx / total;
+  if (fx > 384) fx = 384 + 14 * Math.tanh((fx - 384) / 14);
+  if (fx < 22) fx = 22 - 16 * Math.tanh((22 - fx) / 16);
+  return [fx, fy];
+}
+
+let flapShift = null; // בזמן ציור החלק התחתון הקרוע: כמה כל נקודה נשמטת
+
+function place(point, load) {
+  const [x, y] = warp(point, load);
+  return flapShift ? [x, y + flapShift(x, y)] : [x, y];
+}
+
+function toPath(shape, load, path = new Path2D()) {
+  for (const { points, closed } of shape) {
+    points.forEach((point, i) => path[i ? 'lineTo' : 'moveTo'](...place(point, load)));
+    if (closed) path.closePath();
+  }
+  return path;
+}
+
+// ---------- צורת השקית הנראית ----------
+// אין לה צורה קבועה: היא ריקה ורפויה, ונמתחת סביב מה שנמצא בתוכה.
+// הקו מפיגמה משמש רק כגבול הסמוי של הקיבולת.
+const CENTER = [206, 540];
+const APEX = [192.8, 245.6];
+const apexAngle = Math.atan2(APEX[1] - CENTER[1], APEX[0] - CENTER[0]);
+const ANGLES = [...Array.from({ length: 120 }, (_, i) => -Math.PI + i * Math.PI / 60), apexAngle].sort((a, b) => a - b);
+const HANDLE_POINTS = densify(SHAPES.outer, 14)[0].points;
+const skin = { r: [], v: [], slack: null };
+
+// כל שקית חדשה נופלת קצת אחרת
+function newSlack() {
+  const jitter = (x, y, by) => [x + rand(-by, by), y + rand(-by, by)];
+  const base = [
+    [136, 470], [112, 590], [128, 700], [158, 752], [214, 738], [262, 756], [288, 690], [276, 570], [260, 470],
+  ];
+  return {
+    points: base.map(([x, y]) => jitter(x, y, 16)),
+    waves: [rand(5, 8), rand(11, 15)],
+    phases: [rand(0, 6), rand(0, 6)],
+    creases: Array.from({ length: 6 }, () => {
+      const x = rand(135, 270), y = rand(560, 690);
+      return [[x, y], [x + rand(-30, 30), y + rand(20, 60)], [x + rand(-25, 25), y + rand(55, 105)], rand(1.5, 4)];
+    }),
+  };
+}
+
+// מעטפת קמורה: כמו ניילון מתוח סביב חפצים
+function hull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const out = [];
+    for (const point of list) {
+      while (out.length > 1 && cross(out[out.length - 2], out[out.length - 1], point) <= 0) out.pop();
+      out.push(point);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(sorted), ...half([...sorted].reverse())];
+}
+
+// המרחק מהמרכז עד שפת המצולע, בכל זווית
+function radii(polygon) {
+  return ANGLES.map((angle) => {
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    let far = 0;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+      const [ax, ay] = polygon[j], ex = polygon[i][0] - ax, ey = polygon[i][1] - ay;
+      const den = dx * ey - dy * ex;
+      if (!den) continue;
+      const t = ((ax - CENTER[0]) * ey - (ay - CENTER[1]) * ex) / den;
+      const u = ((ax - CENTER[0]) * dy - (ay - CENTER[1]) * dx) / den;
+      if (t > far && u >= 0 && u <= 1) far = t;
+    }
+    return far;
+  });
+}
+
+function circlePoints(items) {
+  const points = [];
+  for (const it of items) {
+    for (let i = 0; i < 20; i++) {
+      const a = i / 20 * Math.PI * 2;
+      points.push([it.x + Math.cos(a) * (it.r + 3), it.y + Math.sin(a) * (it.r + 3)]);
+    }
+  }
+  return points;
+}
+
+function updateSkin(dt) {
+  const { slack } = skin;
+  const inside = state.items.filter((it) => it.inBag);
+  const fill = Math.min(1, inside.length / 5);
+  const top = [APEX, ...HANDLE_POINTS];
+  // ככל שיש יותר בפנים, הצורה הרפויה נעלמת לתוך התוכן
+  const empty = radii(hull([...top, ...slack.points]));
+  const tight = radii(hull([...top, ...circlePoints(inside)]));
+  const breeze = calm ? 0 : Math.sin(state.clock * 1.3) * 2.5;
+  const first = !skin.r.length;
+  ANGLES.forEach((angle, i) => {
+    const low = smooth((Math.sin(angle) + 0.35) / 0.8);  // קמטים בעיקר בחלק התחתון
+    const wrinkle = (Math.sin(angle * Math.round(slack.waves[0]) + slack.phases[0]) * 7
+      + Math.sin(angle * Math.round(slack.waves[1]) + slack.phases[1]) * 3 + breeze) * low;
+    const loose = empty[i] + wrinkle;
+    const target = Math.max(tight[i], loose + (tight[i] - loose) * fill);
+    if (first) { skin.r[i] = target; skin.v[i] = 0; return; }
+    skin.v[i] += (SETTINGS.stiffness * 1.8 * (target - skin.r[i]) - SETTINGS.damping * 2.6 * skin.v[i]) * dt;
+    skin.r[i] += skin.v[i] * dt;
+    // הניילון לא יכול להיכנס לתוך תפוז
+    if (inside.length && skin.r[i] < tight[i] - 7) {
+      skin.r[i] = tight[i] - 7;
+      skin.v[i] = Math.max(0, skin.v[i]);
+    }
+  });
+}
+
+function skinPath(path = new Path2D()) {
+  skin.r.forEach((r, i) => {
+    let x = CENTER[0] + Math.cos(ANGLES[i]) * r;
+    let y = CENTER[1] + Math.sin(ANGLES[i]) * r;
+    y += sag.o * 0.6 * smooth((y - 320) / 420);
+    if (x > 384) x = 384 + 14 * Math.tanh((x - 384) / 14);
+    if (x < 22) x = 22 - 16 * Math.tanh((22 - x) / 16);
+    if (y > 840) y = 840 + 13 * Math.tanh((y - 840) / 13);
+    if (flapShift) y += flapShift(x, y);
+    path[i ? 'lineTo' : 'moveTo'](x, y);
+  });
+  path.closePath();
+  return path;
+}
+
+// ---------- ציור תפוז ----------
+const SPRITE_R = 270; // רזולוציית הציור המוקדם
+const sprites = {};
+
+function makeOrange(look) {
+  const R = SPRITE_R, size = Math.ceil(R * 2.1);
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const m = size / 2;
+  const [lx, ly] = look.light;
+
+  const body = g.createRadialGradient(m + lx * R, m + ly * R, 0, m + lx * R * 0.4, m + ly * R * 0.4, R * 1.36);
+  body.addColorStop(0, look.core);
+  body.addColorStop(0.55, look.mid);
+  body.addColorStop(0.95, look.rim);
+  body.addColorStop(1, look.rim);
+  g.fillStyle = body;
+  g.fillRect(0, 0, size, size);
+
+  if (look.pink) {
+    const shade = g.createLinearGradient(m - R * 0.4, m - R, m, m);
+    shade.addColorStop(0, 'rgba(228,118,20,0.95)');
+    shade.addColorStop(1, 'rgba(228,118,20,0)');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, size, size);
+    const pink = g.createRadialGradient(m + R * 0.5, m - R * 0.45, R * 0.85, m + R * 0.5, m - R * 0.45, R * 1.6);
+    pink.addColorStop(0, 'rgba(236,90,140,0)');
+    pink.addColorStop(0.75, 'rgba(236,90,140,0.95)');
+    g.fillStyle = pink;
+    g.fillRect(0, 0, size, size);
+  }
+
+  // כתם הגבעול
+  g.save();
+  g.translate(m + look.stem.at[0] * R, m + look.stem.at[1] * R);
+  g.rotate(look.stem.angle * Math.PI / 180);
+  g.scale(1, 0.62);
+  const stem = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.19);
+  stem.addColorStop(0, 'rgba(52,128,92,1)');
+  stem.addColorStop(0.55, 'rgba(62,136,92,0.95)');
+  stem.addColorStop(1, 'rgba(80,140,90,0)');
+  g.fillStyle = stem;
+  g.beginPath();
+  g.arc(0, 0, R * 0.19, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  // שוליים רכים וגרעיניות
+  const img = g.getImageData(0, 0, size, size);
+  const d = img.data;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const dist = Math.hypot(x - m, y - m) / R;
+      const alpha = Math.max(0, Math.min(1, (1.025 - dist) / 0.085));
+      const dots = ((x % 4 < 2) !== (y % 4 < 2)) ? 4 : -4;
+      const noise = (Math.random() - 0.5) * 34 + dots;
+      d[i] += noise; d[i + 1] += noise; d[i + 2] += noise;
+      d[i + 3] = alpha * 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+function drawOrangeSprite(g, item) {
+  const sprite = sprites[item.look] || (sprites[item.look] = makeOrange(ORANGE_LOOKS[item.look]));
+  const size = sprite.width * (item.r / SPRITE_R);
+  g.save();
+  g.translate(item.x, item.y);
+  g.rotate(item.angle);
+  g.drawImage(sprite, -size / 2, -size / 2, size, size);
+  g.restore();
+}
+
+// ---------- מצב ----------
+const state = {
+  items: [],
+  added: 0,
+  day: SETTINGS.firstDay,
+  phase: 'ready',   // ready → straining → torn → refill
+  time: 0,          // זמן מתחילת השלב
+  load: 0,          // 0 עד 1, מונפש
+  kick: 0,          // רעד קטן אחרי לחיצה
+  rip: null,        // קו הקרע של השקית הנוכחית
+  clock: 0,         // זמן כולל, לנשימה של השקית הריקה
+  limit: 10,        // אחרי כמה תפוזים השקית הנוכחית תיקרע
+};
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function makeItem(spec) {
+  return { ...spec, px: spec.x, py: spec.y, angle: 0, inBag: true };
+}
+
+function resetBag() {
+  const [least, most] = SETTINGS.clicksToTear;
+  state.limit = least + Math.floor(Math.random() * (most - least + 1));
+  state.items = [];
+  skin.slack = newSlack();
+}
+
+function setPhase(phase) {
+  state.phase = phase;
+  state.time = 0;
+}
+
+function addItem(clickX = W / 2) {
+  if (state.phase !== 'ready') return;
+  const { looks, radius } = ITEM.added;
+  const { look, r } = ITEM.first[state.added]
+    || { look: looks[Math.floor(Math.random() * looks.length)], r: rand(...radius) };
+  const x = Math.max(188, Math.min(224, clickX)) + rand(-6, 6);
+  const item = makeItem({ look, x, y: -r, r });
+  item.inBag = false;
+  item.py = item.y - 4;
+  item.angle = rand(-0.6, 0.6);
+  state.items.push(item);
+  state.added++;
+  state.kick = 1;
+  if (state.added >= state.limit) {
+    state.rip = makeRip();
+    setPhase('straining');
+  }
+}
+
+function tear() {
+  setPhase('torn');
+  for (const node of NODES) node.v -= node.o * 9;
+  sag.v -= 170;
+}
+
+function startRefill() {
+  setPhase('refill');
+  state.day++;
+  state.added = 0;
+  state.load = 0;
+  state.rip = null;
+  for (const node of NODES) node.o = node.v = 0;
+  sag.o = 0;
+  sag.v = 0;
+  resetBag();
+  skin.r.length = 0;
+  updateSkin(0);
+}
+
+// ---------- הקרע ----------
+const STRAIN_TIME = 1.5;  // כמה זמן השקית מתאמצת לפני הקרע
+const SLIT_START = 0.75;  // מתי בתוך הזמן הזה מופיע סדק ראשון
+const TORN_TIME = 2.6;
+
+// כל קרע שונה: גובה, זווית, התעקלות, שיניים, נקודת התחלה, הצד שנשאר מחובר והמהירות
+function makeRip() {
+  const level = rand(655, 765);
+  const slope = rand(-0.34, 0.34);
+  const bend = rand(-38, 38);
+  const rough = rand(0.5, 1.8);
+  const waves = [[rand(0, 17), rand(25, 80), rand(0, 6)], [rand(0, 7), rand(9, 22), rand(0, 6)]];
+  const spikes = rand(0.02, 0.11);
+  const ys = [];
+  let drift = 0;
+  for (let x = -10; x <= 416; x += 4) {
+    drift = drift * 0.86 + rand(-3.2, 3.2) * rough;
+    const spike = Math.random() < spikes ? rand(-16, 16) : 0;
+    const wave = waves.reduce((sum, [size, length, phase]) => sum + size * Math.sin(x / length + phase), 0);
+    const base = level + slope * (x - 206) + bend * (((x - 206) / 190) ** 2 - 0.3);
+    ys.push(Math.max(600, Math.min(815, base + wave + drift + spike + rand(-2, 2) * rough)));
+  }
+  const origin = rand(100, 300);
+  // איזה צד נשאר מחובר. both = נפער חור באמצע ושני הצדדים מחזיקים
+  const held = ['left', 'right', 'both'][Math.floor(Math.random() * 3)];
+  const ends = {
+    left: [rand(55, 105), 416],
+    right: [-10, rand(305, 360)],
+    both: [rand(40, 90), rand(320, 365)],
+  }[held];
+  // סיבי ניילון שנמתחים בין שתי השפות עד שהם נקרעים
+  const strands = Array.from({ length: Math.round(rand(4, 16)) }, () => ({
+    x: rand(40, 370), limit: rand(12, 62), width: rand(1, 5), lean: rand(-12, 12),
+  }));
+  const streaks = Array.from({ length: Math.round(rand(7, 16)) }, () => ({
+    dx: rand(-40, 40), dy: rand(-5, 5), length: rand(6, 20), width: rand(1.2, 3.4),
+  }));
+  return {
+    ys, origin, held, ends, strands, streaks, slope,
+    mouth: rand(46, 86),                      // כמה הפתח נפער
+    speed: [rand(0.22, 0.8), rand(0.22, 0.8)], // זמן ההתפשטות לכל צד
+  };
+}
+
+function ripY(x) {
+  const { ys } = state.rip;
+  const i = Math.max(0, Math.min(ys.length - 2, Math.floor((x + 10) / 4)));
+  const t = Math.max(0, Math.min(1, (x + 10) / 4 - i));
+  return ys[i] + (ys[i + 1] - ys[i]) * t;
+}
+
+// קרע בניילון לא מתקדם חלק: הוא נתקע וקופץ
+const stutter = (t) => {
+  t = Math.max(0, Math.min(1, t));
+  const n = 5, k = Math.floor(t * n), f = t * n - k;
+  return Math.min(1, (k + smooth(f * 1.8)) / n);
+};
+
+// גבולות הפתח וגודלו ברגע הנוכחי
+function ripState() {
+  const { phase, time, rip } = state;
+  if (!rip || (phase !== 'straining' && phase !== 'torn')) return null;
+  const { origin, held, ends, speed, mouth } = rip;
+  if (phase === 'straining') {
+    if (time < SLIT_START) return null;
+    const k = stutter((time - SLIT_START) / (STRAIN_TIME - SLIT_START));
+    return { a: origin - 4 - 24 * k, b: origin + 4 + 26 * k, open: 2 + 8 * k, hang: 0, held };
+  }
+  const from = origin - 28, to = origin + 30;
+  return {
+    a: from + (Math.min(from, ends[0]) - from) * stutter(time / speed[0]),
+    b: to + (Math.max(to, ends[1]) - to) * stutter(time / speed[1]),
+    open: 10 + (mouth - 10) * smooth(time / 0.55) + 6 * Math.sin(time * 11) * Math.exp(-time * 2.5),
+    hang: held === 'both' ? 0 : smooth((time - 0.3) / 0.9),
+    held,
+  };
+}
+
+// הרווח בין שתי שפות הקרע בנקודה x
+function ripGap(x, r) {
+  // u הולך מהקצה החופשי (0) אל הצד המחובר (1)
+  const u = r.held === 'left' ? (r.b - x) / (r.b - r.a) : (x - r.a) / (r.b - r.a);
+  if (u >= 1 || (r.held === 'both' && u <= 0)) return 0;
+  const t = Math.max(0, u);
+  const lens = Math.sin(Math.PI * t) ** 0.65;
+  // בהתחלה פתח בצורת עדשה, ובהמשך הדש נתלה מהצד שעוד מחובר
+  return r.open * ((1 - r.hang) * lens + r.hang * (1 - t) ** 0.8 * 1.35);
+}
+
+// ---------- פיזיקה ----------
+function keepInside(it, wall, elastic, opening) {
+  let inside = false, best = Infinity, bx = 0, by = 0;
+  const n = wall.length;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const [ax, ay] = wall[j], [cx, cy] = wall[i];
+    if ((ay > it.y) !== (cy > it.y) && it.x < (cx - ax) * (it.y - ay) / (cy - ay) + ax) inside = !inside;
+    const dx = cx - ax, dy = cy - ay;
+    const t = Math.max(0, Math.min(1, ((it.x - ax) * dx + (it.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const qx = ax + dx * t, qy = ay + dy * t;
+    const dist = Math.hypot(it.x - qx, it.y - qy);
+    if (dist < best) { best = dist; bx = qx; by = qy; }
+  }
+  // איפה שהתחתית כבר פתוחה אין דופן שתחזיק
+  if (opening && bx > opening.a && bx < opening.b && by > ripY(bx) - 14) return;
+  // הפריטים המקוריים נוגעים בקו, לכן מותרת חפיפה קלה
+  const room = it.r * 0.96;
+  if (inside && best >= room) return;
+  const d = best || 1;
+  const nx = (inside ? it.x - bx : bx - it.x) / d;
+  const ny = (inside ? it.y - by : by - it.y) / d;
+  if (elastic) {
+    // התפוז מותח את הדופן: לפי כמה הוא חודר, ולפי מהירות המכה
+    const depth = Math.min(8, inside ? room - best : room + best);
+    const speed = Math.max(0, -((it.x - it.px) * nx + (it.y - it.py) * ny)) / STEP;
+    pushWall(bx, by, depth * SETTINGS.weightPush + (speed > 120 ? speed * SETTINGS.impactPush * 0.2 : 0));
+  }
+  it.x = bx + nx * room;
+  it.y = by + ny * room;
+}
+
+function physics(dt) {
+  const torn = state.phase === 'torn';
+  const opening = torn ? ripState() : null;
+  for (const it of state.items) {
+    const damping = it.freed ? 0.999 : 0.985;
+    const vx = (it.x - it.px) * damping, vy = (it.y - it.py) * damping;
+    it.px = it.x; it.py = it.y;
+    it.x += vx;
+    it.y += vy + SETTINGS.gravity * dt * dt;
+    it.angle += vx / it.r * 0.6;
+    // תפוז שנופל מלמעלה נכנס לשקית כשהוא מגיע לצוואר שלה
+    // או כשהוא נעצר מעל ערימה גבוהה
+    if (!it.inBag && !it.freed && (it.y > 245 + it.r * 2.2 || (it.y > 300 && vy < 1))) {
+      it.inBag = true;
+      sag.v += SETTINGS.sag * it.r / 45;
+    }
+    // עבר את קו הקרע בתוך הפתח: יצא מהשקית
+    if (opening && !it.freed && it.x > opening.a && it.x < opening.b && it.y > ripY(it.x) - it.r * 0.2) {
+      it.freed = true;
+      it.inBag = false;
+    }
+  }
+  const wall = WALL.map((point) => warp(point, state.load));
+  for (let pass = 0; pass < 6; pass++) {
+    for (let i = 0; i < state.items.length; i++) {
+      for (let j = i + 1; j < state.items.length; j++) {
+        const a = state.items[i], b = state.items[j];
+        if (a.freed || b.freed) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 0.01;
+        const min = (a.r + b.r) * SETTINGS.squish;
+        if (dist >= min) continue;
+        // תנועה רכה כדי שדחיסה לא תעיף תפוזים
+        const push = Math.min((min - dist) * 0.5, 2.5);
+        const wa = b.r * b.r / (a.r * a.r + b.r * b.r), wb = 1 - wa;
+        const ux = dx / dist, uy = dy / dist;
+        a.x -= ux * push * wa; a.y -= uy * push * wa;
+        b.x += ux * push * wb; b.y += uy * push * wb;
+      }
+    }
+    for (const it of state.items) if (it.inBag) keepInside(it, wall, pass === 0, opening);
+  }
+}
+
+const STEP = 1 / 120;
+
+function update(dt) {
+  state.time += dt;
+  state.clock += dt;
+  state.kick = Math.max(0, state.kick - dt * 3);
+  // אחרי הקרע השקית מתרוקנת ומתכווצת בחזרה
+  const emptying = state.phase === 'torn' && state.time > 0.45;
+  // עד ארבעה תפוזים הקיבולת רגילה, ומשם השקית מתרחבת
+  const full = Math.max(0, state.added - 4) / Math.max(1, state.limit - 4);
+  const target = emptying ? 0 : Math.min(1, full);
+  state.load += (target - state.load) * Math.min(1, dt * (emptying ? 2.5 : 6));
+  springs(dt);
+
+  if (state.phase === 'refill') {
+    if (state.time > 0.55) setPhase('ready');
+  } else if (state.added > 0) {
+    physics(dt);
+  }
+  updateSkin(dt);
+  if (state.phase === 'straining' && state.time > STRAIN_TIME) tear();
+  else if (state.phase === 'torn' && state.time > TORN_TIME) startRefill();
+}
+
+// ---------- ציור ----------
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+let scale = 1, background;
+
+function makeBackground() {
+  const c = document.createElement('canvas');
+  c.width = canvas.width; c.height = canvas.height;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const grad = g.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, '#cadfd1');
+  grad.addColorStop(0.38, '#c9ded0');
+  grad.addColorStop(0.41, '#c4dacd');
+  grad.addColorStop(1, '#c6dcce');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, c.width, c.height);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (Math.random() - 0.5) * 12;
+    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n;
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+// שקית ניילון שקופה, בלי קווי מתאר. הצורה נקראת רק משכבות שקופות והברקות.
+const PLASTIC = {
+  back: 0.42,    // אטימות הניילון שמאחורי התפוזים
+  front: 0.13,   // הניילון שמלפנים. גבוה יותר = תפוזים חלביים יותר
+  handle: 0.2,   // שכבה נוספת איפה שהידית
+  shine: 1,      // עוצמת ההברקות והקמטים (0 = בלי)
+};
+
+// קמטים בניילון: התחלה, נקודת כיפוף, סוף, עובי
+const CREASES = [
+  [[184, 300], [132, 420], [66, 556], 5],
+  [[205, 292], [262, 402], [326, 548], 3],
+  [[62, 640], [74, 735], [96, 800], 6],
+  [[352, 626], [356, 678], [318, 724], 5],
+  [[150, 820], [226, 790], [300, 742], 3],];
+
+const white = (alpha) => `rgba(255,255,255,${alpha})`;
+
+function bagShape(load) {
+  const bag = skinPath();
+  toPath(SMOOTH.hole, load, bag);
+  return bag;
+}
+
+function bagFilm(load) {
+  ctx.fillStyle = white(PLASTIC.back);
+  ctx.fill(bagShape(load), 'evenodd');
+}
+
+function bagFront(load, items) {
+  const bag = bagShape(load);
+  const handle = toPath(SMOOTH.outer, load);
+  toPath(SMOOTH.hole, load, handle);
+  // הידית לא יוצאת מגבולות השקית
+  ctx.save();
+  ctx.clip(bag, 'evenodd');
+
+  ctx.fillStyle = white(PLASTIC.front);
+  ctx.fill(bag, 'evenodd');
+  ctx.fillStyle = white(PLASTIC.handle);
+  ctx.fill(handle, 'evenodd');
+
+  // איפה שהידית עוברת מעל תפוז הצבע נעשה עמוק יותר
+  ctx.save();
+  const fruit = new Path2D();
+  for (const it of items) { fruit.moveTo(it.x + it.r, it.y); fruit.arc(it.x, it.y, it.r * 0.97, 0, Math.PI * 2); }
+  ctx.clip(fruit);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.fillStyle = 'rgb(253,196,128)';
+  ctx.fill(handle, 'evenodd');
+  ctx.restore();
+  ctx.restore();
+
+  ctx.save();
+  ctx.clip(bag, 'evenodd');
+  ctx.lineJoin = ctx.lineCap = 'round';
+  // אור רך שנתפס בקצוות: כמה קווים רחבים ושקופים זה על זה
+  const edges = skinPath();
+  toPath(SMOOTH.hole, load, edges);
+  for (const width of [22, 14, 8, 3]) {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = white(0.085 * PLASTIC.shine);
+    ctx.stroke(edges);
+  }
+  // קמטי רפיון נעלמים כשהשקית נמתחת
+  const slackness = 1 - Math.min(1, state.items.filter((it) => it.inBag).length / 4);
+  const creases = [...CREASES, ...(slackness > 0.05 ? skin.slack.creases : [])];
+  for (const [i, [from, bend, to, width]] of creases.entries()) {
+    const crease = new Path2D();
+    crease.moveTo(...place(from, load));
+    crease.quadraticCurveTo(...place(bend, load), ...place(to, load));
+    for (const k of [2.4, 1.4, 0.5]) {
+      ctx.lineWidth = width * k;
+      ctx.strokeStyle = white(0.12 * PLASTIC.shine * (i < CREASES.length ? 1 : slackness * 1.5));
+      ctx.stroke(crease);
+    }
+  }
+  ctx.restore();
+}
+
+// שפה של הקרע כרשימת נקודות. side: 0.15- לשפה העליונה, 0.85 לתחתונה
+function ripEdge(r, side, from = r.a, to = r.b) {
+  const points = [];
+  for (let x = from; x < to; x += 3) points.push([x, ripY(x) + ripGap(x, r) * side]);
+  points.push([to, ripY(to) + ripGap(to, r) * side]);
+  return points;
+}
+const UPPER = -0.15, LOWER = 0.85;
+
+// כל המסך חוץ מהפתח הקרוע
+function clipHole(r) {
+  const p = new Path2D();
+  p.rect(-40, -340, W + 80, H + 680);
+  const hole = [...ripEdge(r, UPPER), ...ripEdge(r, LOWER).reverse()];
+  hole.forEach(([x, y], i) => p[i ? 'lineTo' : 'moveTo'](x, y));
+  p.closePath();
+  ctx.clip(p, 'evenodd');
+}
+
+// שפה קרועה: ניילון מולבן ומסולסל
+function drawRipEdge(r, side, load) {
+  ctx.save();
+  ctx.clip(bagShape(load), 'evenodd');
+  const line = new Path2D();
+  const curl = new Path2D();
+  ripEdge(r, side).forEach(([x, y], i) => {
+    line[i ? 'lineTo' : 'moveTo'](x, y);
+    curl[i ? 'lineTo' : 'moveTo'](x, y + (side < 0 ? -2.5 : 2.5) + Math.sin(x * 0.19) * 1.8);
+  });
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = white(0.28);
+  ctx.stroke(curl);
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = white(0.6);
+  ctx.stroke(curl);
+  ctx.lineWidth = 1.1;
+  ctx.strokeStyle = white(0.95);
+  ctx.stroke(line);
+  // צל דק שנותן לשפה עובי
+  ctx.translate(0, side < 0 ? 1.4 : -1.4);
+  ctx.lineWidth = 0.7;
+  ctx.strokeStyle = 'rgba(90,120,108,0.28)';
+  ctx.stroke(line);
+  ctx.restore();
+}
+
+// סיבים שעוד מחברים בין השפות, ואחרי שנקרעו נשארות מהם לשונות קצרות
+function drawStrands(r) {
+  for (const { x, limit, width, lean } of state.rip.strands) {
+    if (x <= r.a + 3 || x >= r.b - 3) continue;
+    const gap = ripGap(x, r);
+    const top = ripY(x) + gap * UPPER, bottom = ripY(x + lean) + ripGap(x + lean, r) * LOWER;
+    ctx.fillStyle = white(0.72);
+    ctx.beginPath();
+    if (gap < limit) {
+      const waist = width * Math.max(0.08, 1 - gap / limit);
+      const mx = x + lean / 2, my = (top + bottom) / 2;
+      ctx.moveTo(x - width, top);
+      ctx.quadraticCurveTo(mx - waist * 0.3, my, x + lean - width, bottom);
+      ctx.lineTo(x + lean + width, bottom);
+      ctx.quadraticCurveTo(mx + waist * 0.3, my, x + width, top);
+    } else {
+      ctx.moveTo(x - width, top);
+      ctx.quadraticCurveTo(x, top + 4, x + lean * 0.5, top + 5 + limit * 0.22);
+      ctx.quadraticCurveTo(x + 1, top + 3, x + width, top);
+      ctx.moveTo(x + lean - width, bottom);
+      ctx.quadraticCurveTo(x + lean, bottom - 3, x + lean * 0.4, bottom - 3 - limit * 0.14);
+      ctx.quadraticCurveTo(x + lean + 1, bottom - 2, x + lean + width, bottom);
+    }
+    ctx.fill();
+  }
+}
+
+// ניילון שנמתח ומלבין סביב נקודת התורפה, עוד לפני שנקרע
+function drawStress(strength) {
+  if (strength <= 0) return;
+  const { origin, streaks, slope } = state.rip;
+  const y = ripY(origin);
+  const glow = ctx.createRadialGradient(origin, y, 0, origin, y, 62);
+  glow.addColorStop(0, white(0.5 * strength));
+  glow.addColorStop(1, white(0));
+  ctx.fillStyle = glow;
+  ctx.fillRect(origin - 62, y - 62, 124, 124);
+  ctx.fillStyle = white(0.2 * strength);
+  for (const { dx, dy, length, width } of streaks) {
+    const fade = 1 - Math.abs(dx) / 70;
+    ctx.beginPath();
+    ctx.ellipse(origin + dx, ripY(origin + dx) + dy, width * fade, length * strength * fade, Math.atan(slope) + dx * 0.004, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// שקית שנקרעת: כל מה שמתחת לקו נשמט, והפתח שנוצר ריק
+function drawRippedBag(r, load, items) {
+  const drop = (x, y) => ripGap(x, r) * LOWER * smooth((y - ripY(x) + 55) / 55);
+  const withHole = (draw) => {
+    ctx.save();
+    clipHole(r);
+    flapShift = drop;
+    draw();
+    flapShift = null;
+    ctx.restore();
+  };
+  withHole(() => bagFilm(load));
+  items.forEach((it) => ITEM.draw(ctx, it));
+  withHole(() => bagFront(load, items.filter((it) => it.inBag)));
+  drawRipEdge(r, UPPER, load);
+  flapShift = drop;
+  drawRipEdge(r, LOWER, load);
+  flapShift = null;
+  drawStrands(r);
+}
+
+function drawText() {
+  ctx.fillStyle = '#c4663c';
+  ctx.font = 'italic 11.5px Georgia, "Times New Roman", serif';
+  ctx.textAlign = 'center';
+  ctx.direction = 'ltr';
+  ctx.fillText(`day ${state.day}`, 201, 861);
+}
+
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(background, 0, 0);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+  const { phase, time, load, items } = state;
+  const drawItems = () => items.forEach((it) => ITEM.draw(ctx, it));
+
+  // רעד: קצר אחרי לחיצה, וגובר לפני הקרע
+  let shake = 0;
+  if (!calm) {
+    shake = Math.sin(time * 38) * state.kick * state.added * 0.25;
+    if (phase === 'straining') shake = Math.sin(time * 52) * (0.4 + time * 1.7);
+  }
+
+  const rip = ripState();
+  ctx.save();
+  if (phase === 'refill') {
+    const t = Math.min(1, time / 0.45);
+    ctx.globalAlpha = t;
+    ctx.translate(0, -30 * (1 - t) ** 3);
+  }
+  if (phase === 'torn') {
+    // בלי המשקל השקית מתרוממת קצת, ובסוף נעלמת
+    ctx.globalAlpha = 1 - smooth((time - (TORN_TIME - 0.5)) / 0.5);
+    ctx.translate(0, -16 * smooth((time - 0.4) / 1));
+  }
+  ctx.translate(shake, 0);
+  if (rip) {
+    drawRippedBag(rip, load, items);
+  } else {
+    bagFilm(load);
+    drawItems();
+    bagFront(load, items);
+  }
+  if (phase === 'straining') {
+    ctx.save();
+    ctx.clip(bagShape(load), 'evenodd');
+    drawStress(smooth(time / 1.1));
+    ctx.restore();
+  }
+  ctx.restore();
+  drawText();
+}
+
+function resize() {
+  const fit = Math.min(innerWidth / W, innerHeight / H);
+  canvas.style.width = `${W * fit}px`;
+  canvas.style.height = `${H * fit}px`;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.max(1, Math.round(W * fit * dpr));
+  canvas.height = Math.max(1, Math.round(H * fit * dpr));
+  scale = canvas.width / W;
+  background = makeBackground();
+  render();
+}
+
+// ---------- קלט ולולאה ----------
+canvas.addEventListener('pointerdown', (e) => {
+  const box = canvas.getBoundingClientRect();
+  addItem((e.clientX - box.left) / box.width * W);
+});
+canvas.addEventListener('keydown', (e) => {
+  if (e.repeat || (e.key !== ' ' && e.key !== 'Enter')) return;
+  e.preventDefault();
+  addItem();
+});
+
+let previous = performance.now(), pending = 0;
+function frame(now) {
+  pending += Math.min(0.05, (now - previous) / 1000);
+  previous = now;
+  while (pending >= STEP) { update(STEP); pending -= STEP; }
+  render();
+  requestAnimationFrame(frame);
+}
+
+resetBag();
+updateSkin(0);
+// מציירים את התפוזים מראש כדי שהלחיצה הראשונה לא תתקע
+for (const name in ORANGE_LOOKS) sprites[name] = makeOrange(ORANGE_LOOKS[name]);
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
