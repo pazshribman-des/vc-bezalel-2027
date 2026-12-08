@@ -25,7 +25,13 @@ const field = (label, max) => String(sections[label] || '').replace(/\r/g, '').t
 
 const names = field('Your name(s)', 120);
 const title = field('Project title', 80);
-const url = field('Public link to your project', 600);
+/* people often type "mysite.netlify.app" or an http:// link: make it https */
+const url = (() => {
+  let u = field('Public link to your project', 600).replace(/^<|>$/g, '');
+  if (/^http:\/\//i.test(u)) u = 'https://' + u.slice(7);
+  else if (!/^[a-z]+:\/\//i.test(u) && /^[\w-]+(\.[\w-]+)+([\/?#].*)?$/.test(u)) u = 'https://' + u;
+  return u;
+})();
 const desc = field('Short description (optional)', 500);
 
 const problems = [];
@@ -41,11 +47,16 @@ const id = 'i' + issue.number;
 const coverFile = `covers/${id}.jpg`;
 let cover = '';
 let shotNote = '';
+let embed = true;   // false when the site refuses to be shown inside another page
 try {
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
-  await page.goto(url, { waitUntil: 'load', timeout: 45000 });
+  const res = await page.goto(url, { waitUntil: 'load', timeout: 45000 });
+  const h = res ? res.headers() : {};
+  const xfo = String(h['x-frame-options'] || '').toLowerCase();
+  const fa = (String(h['content-security-policy'] || '').match(/frame-ancestors([^;]*)/i) || [])[1];
+  if (/deny|sameorigin/.test(xfo) || (fa !== undefined && !/\*|pazshribman-des\.github\.io/.test(fa))) embed = false;
   await page.waitForTimeout(5000);           // let animations and fonts settle
   fs.mkdirSync('covers', { recursive: true });
   await page.screenshot({ path: coverFile, type: 'jpeg', quality: 72 });
@@ -58,7 +69,7 @@ try {
 const list = fs.existsSync('main.json') ? JSON.parse(fs.readFileSync('main.json', 'utf8')) : [];
 const old = list.find((p) => p.id === id);
 const entry = {
-  id, names, title, url, desc,
+  id, names, title, url, desc, embed,
   cover: cover || (old && old.cover) || '',
   createdAt: (old && old.createdAt) || Date.parse(issue.created_at) || Date.now(),
 };
@@ -67,7 +78,8 @@ fs.writeFileSync('main.json', JSON.stringify(next, null, 2) + '\n');
 
 reply(
   `${old ? 'Updated' : 'Added'} **${title}** on the gallery's Main project tab. It shows up within a couple of minutes:\n` +
-  `https://pazshribman-des.github.io/vc-bezalel-2027/#main${shotNote}\n\n` +
+  `https://pazshribman-des.github.io/vc-bezalel-2027/#main${shotNote}` +
+  (embed ? '' : '\n\nThis site doesn\'t allow being shown inside other pages, so "Try it" opens it in a new tab.') + '\n\n' +
   'To change it later, edit this form and the gallery updates.',
   true,
 );

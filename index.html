@@ -1160,7 +1160,7 @@
 
   function storyLoad(list) {
     story.list = list.slice().sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); }).map(function (p) {
-      return { id: p.id, names: str(p.names, 120) || 'Unnamed', title: str(p.title, 80) || 'Untitled', url: str(p.url, 600), desc: str(p.desc, 500), cover: str(p.cover, 200000) };
+      return { id: p.id, names: str(p.names, 120) || 'Unnamed', title: str(p.title, 80) || 'Untitled', url: str(p.url, 600), desc: str(p.desc, 500), cover: str(p.cover, 200000), embed: p.embed !== false };
     });
     stTrack.textContent = ''; stBars.textContent = ''; story.cards = [];
     story.list.forEach(function (p, i) {
@@ -1244,7 +1244,7 @@
   function openPlayer(p) {
     var u = safeUrl(p.url);
     if (!u) return;
-    if (!frameable(u)) { window.open(u, '_blank', 'noopener'); return; }
+    if (!frameable(u) || p.embed === false) { window.open(u, '_blank', 'noopener'); return; }   /* sites that refuse to be framed */
     document.getElementById('pl-title').textContent = p.title;
     document.getElementById('pl-names').textContent = p.names;
     document.getElementById('pl-open').href = u;
