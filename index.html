@@ -333,6 +333,11 @@
   .pl-btn { height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: none; color: var(--paper); font: inherit; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; cursor: pointer; white-space: nowrap; }
   .pl-btn.close { width: 36px; padding: 0; justify-content: center; font-size: 20px; background: var(--paper); color: var(--ink); border: 0; }
   .player iframe { flex: 1; width: 100%; border: 0; background: var(--paper); }
+  .pl-blocked { flex: 1; display: grid; place-items: center; padding: 24px; color: var(--paper); overflow: auto; }
+  .pl-blocked > div { width: min(720px, 100%); text-align: center; }
+  .pl-blocked img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 14px; display: block; margin-bottom: 20px; box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.8); }
+  .pl-blocked p { margin: 0 auto 18px; max-width: 46ch; font-size: 15px; line-height: 1.55; opacity: 0.85; }
+  .pl-blocked a { display: inline-flex; align-items: center; height: 44px; padding: 0 22px; border-radius: 999px; background: var(--paper); color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
   @media (max-width: 480px) { .pl-btn.newtab { display: none; } }
 
   /* ---- sheets (detail + form) ---- */
@@ -468,6 +473,13 @@
   <iframe id="pl-frame" title="Project"
     allow="camera; microphone; fullscreen; autoplay; clipboard-write; accelerometer; gyroscope; midi"
     sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-pointer-lock allow-downloads allow-presentation"></iframe>
+  <div class="pl-blocked" id="pl-blocked" hidden>
+    <div>
+      <img id="pl-shot" alt="">
+      <p>This website doesn’t allow other sites to show it inside them, so it can only run in its own tab.</p>
+      <a id="pl-go" target="_blank" rel="noopener">Open the website ↗</a>
+    </div>
+  </div>
 </div>
 
 <header class="bar">
@@ -1244,11 +1256,19 @@
   function openPlayer(p) {
     var u = safeUrl(p.url);
     if (!u) return;
-    if (!frameable(u) || p.embed === false) { window.open(u, '_blank', 'noopener'); return; }   /* sites that refuse to be framed */
+    /* a site that refuses to be framed still opens here, as its screenshot and a link */
+    var blocked = !frameable(u) || p.embed === false;
+    document.getElementById('pl-blocked').hidden = !blocked;
+    plFrame.hidden = blocked;
+    if (blocked) {
+      var shot = safeImg(p.cover), im = document.getElementById('pl-shot');
+      im.hidden = !shot; if (shot) im.src = shot;
+      document.getElementById('pl-go').href = u;
+    }
     document.getElementById('pl-title').textContent = p.title;
     document.getElementById('pl-names').textContent = p.names;
     document.getElementById('pl-open').href = u;
-    plFrame.src = u;
+    plFrame.src = blocked ? 'about:blank' : u;
     player.hidden = false;
     document.getElementById('pl-close').focus();
   }
