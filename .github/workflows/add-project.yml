@@ -1,0 +1,60 @@
+name: Add main project
+
+# A student's "Add my main project" form (an issue labelled main-project)
+# becomes an entry in main.json with a screenshot cover; editing the form
+# updates the entry.
+on:
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+
+concurrency:
+  group: main-json        # one submission at a time, so main.json edits never collide
+  cancel-in-progress: false
+
+jobs:
+  add:
+    if: contains(github.event.issue.labels.*.name, 'main-project')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install a headless browser for the cover screenshot
+        run: |
+          npm install --no-save --no-package-lock playwright@1.47.2
+          npx playwright install --with-deps chromium
+
+      - name: Read the form and update main.json
+        env:
+          ISSUE: ${{ toJSON(github.event.issue) }}
+        run: node .github/scripts/add-project.mjs
+
+      - name: Save and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if [ "$(cat ok.txt)" = "yes" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add main.json covers
+            if ! git diff --cached --quiet; then
+              git commit -m "Main project from issue #$NUMBER"
+              git pull --rebase --quiet
+              git push
+              # a push made with this token doesn't start a Pages build by itself
+              gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" >/dev/null || true
+            fi
+            gh issue comment "$NUMBER" --body-file reply.md
+            gh issue close "$NUMBER" --reason completed || true   # already closed after an edit
+          else
+            gh issue comment "$NUMBER" --body-file reply.md
+          fi

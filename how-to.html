@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>How to Publish</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+  /* One readable column on a pale sky: numbered steps, each a white panel.
+     Matches the gallery's fonts and black pill buttons. */
+  :root {
+    --sky-deep: #2c67ad;
+    --sky: #6fa8de;
+    --sky-pale: #e8f2fb;
+    --ink: #0f1521;
+    --ink-soft: #4a5670;
+    --paper: #ffffff;
+    --line: #dbe6f2;
+    --knob: #121212;
+    --tip: #fff6ea;
+    --font-display: "Bricolage Grotesque", "Helvetica Neue", Arial, sans-serif;
+    --font-body: "Geist", "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+    color-scheme: light;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: linear-gradient(180deg, var(--sky) 0, var(--sky-pale) 340px, var(--sky-pale) 100%);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: max(28px, env(safe-area-inset-top, 0px)) 16px 72px;
+  }
+  .back { display: inline-flex; gap: 6px; align-items: center; color: var(--paper); text-decoration: none; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
+  .back:hover { text-decoration: underline; }
+  header { color: var(--paper); margin: 18px 0 28px; text-shadow: 0 1px 12px rgba(20, 50, 90, 0.3); }
+  h1 { font-family: var(--font-display); font-size: clamp(32px, 7vw, 48px); line-height: 1; letter-spacing: -0.02em; margin: 0 0 12px; text-wrap: balance; }
+  header p { margin: 0; font-size: 17px; max-width: 54ch; }
+
+  .need { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 0 0 32px; padding: 0; list-style: none; }
+  .need li { background: var(--paper); border-radius: 14px; padding: 14px 16px; font-size: 14px; line-height: 1.45; }
+  .need b { display: block; font-family: var(--font-display); font-size: 17px; margin-bottom: 2px; }
+
+  h2 { font-family: var(--font-display); font-size: 24px; letter-spacing: -0.01em; margin: 40px 0 12px; }
+  ol.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 12px; }
+  ol.steps > li {
+    counter-increment: s;
+    position: relative;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 20px 18px 64px;
+  }
+  ol.steps > li::before {
+    content: counter(s);
+    position: absolute; left: 18px; top: 16px;
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--knob); color: var(--paper);
+    display: grid; place-items: center;
+    font-family: var(--font-mono); font-size: 14px;
+  }
+  ol.steps h3 { margin: 2px 0 6px; font-size: 17px; font-weight: 600; }
+  ol.steps p { margin: 6px 0 0; }
+  ol.steps ul { margin: 6px 0 0; padding-left: 20px; }
+  code, kbd {
+    font-family: var(--font-mono); font-size: 0.88em;
+    background: var(--sky-pale); border-radius: 6px; padding: 1px 6px;
+    overflow-wrap: anywhere;
+  }
+  .say { display: block; margin-top: 8px; padding: 10px 14px; border-radius: 10px; background: var(--sky-pale); font-family: var(--font-mono); font-size: 13px; line-height: 1.5; }
+  .tip { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: var(--tip); font-size: 14px; }
+  a { color: var(--sky-deep); }
+  .btn { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: 999px; background: var(--knob); color: var(--paper); text-decoration: none; font-size: 14px; font-weight: 500; margin-top: 10px; }
+  .btn:focus-visible, a:focus-visible { outline: 2px solid var(--knob); outline-offset: 2px; }
+  footer { margin-top: 40px; font-size: 14px; color: var(--ink-soft); }
+
+  @media (max-width: 480px) {
+    ol.steps > li { padding: 56px 16px 16px; }
+    ol.steps > li::before { top: 14px; left: 16px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="./#main">← Back to the gallery</a>
+  <header>
+    <h1>Put your main project online</h1>
+    <p>Turn your project into its own website, with no Claude bar, then add it to the class gallery. It takes about 10 minutes the first time.</p>
+  </header>
+
+  <ul class="need">
+    <li><b>A free GitHub account</b>GitHub hosts your project as a website, for free.</li>
+    <li><b>No git, no terminal</b>Everything happens in the browser. You don't need a connector either.</li>
+    <li><b>Your project files</b>The <code>index.html</code> file, plus any images or other files it uses.</li>
+  </ul>
+
+  <h2>Part 1: Get your project as files</h2>
+  <ol class="steps">
+    <li>
+      <h3>Ask Claude for a downloadable file</h3>
+      <p>In the conversation where you made the project, write:</p>
+      <span class="say">Give me this project as a file called index.html that I can download and put on GitHub Pages. If it uses images or other files, list them so I can download them too.</span>
+      <p>Download <code>index.html</code> and any other files into one folder on your computer.</p>
+      <p class="tip">If you work in Claude Code, the files are already in your project folder. Use those.</p>
+    </li>
+    <li>
+      <h3>Check it opens on your computer</h3>
+      <p>Double-click <code>index.html</code>. It should open in your browser and look like your project.</p>
+      <p class="tip">Features that only work inside Claude, like saving shared data or asking Claude questions, won't work on your own site. The camera and microphone do work.</p>
+    </li>
+  </ol>
+
+  <h2>Part 2: Make it a website on GitHub</h2>
+  <ol class="steps">
+    <li>
+      <h3>Create a GitHub account</h3>
+      <p>Go to <a href="https://github.com/signup" target="_blank" rel="noopener">github.com/signup</a> and sign up. Your username will be part of your website's address.</p>
+    </li>
+    <li>
+      <h3>Create a repository</h3>
+      <p>Press the <b>+</b> at the top right, then <b>New repository</b>.</p>
+      <ul>
+        <li><b>Repository name:</b> a short name, for example <code>my-project</code></li>
+        <li>Choose <b>Public</b></li>
+        <li>Press <b>Create repository</b></li>
+      </ul>
+    </li>
+    <li>
+      <h3>Upload your files</h3>
+      <p>On the new page, click <b>uploading an existing file</b>. Drag in <code>index.html</code> and its other files, then press <b>Commit changes</b>.</p>
+      <p class="tip">The main file must be named exactly <code>index.html</code>.</p>
+    </li>
+    <li>
+      <h3>Turn on GitHub Pages</h3>
+      <p>Go to <b>Settings</b> → <b>Pages</b>. Under <b>Branch</b>, choose <code>main</code> and <code>/ (root)</code>, then press <b>Save</b>.</p>
+      <p>Wait a minute or two and refresh. Your address appears at the top of the page:</p>
+      <span class="say">https://YOUR-USERNAME.github.io/my-project/</span>
+    </li>
+    <li>
+      <h3>Open your link</h3>
+      <p>Check it in a private window, or on your phone, to make sure anyone can open it.</p>
+    </li>
+  </ol>
+
+  <h2>Part 3: Add it to the gallery</h2>
+  <ol class="steps">
+    <li>
+      <h3>Fill in the form</h3>
+      <p>On the gallery's <b>Main project</b> tab, press <b>Add your project</b>. A short GitHub form opens. Fill in your names, the title, your link and an optional description, then press <b>Submit new issue</b>.</p>
+      <a class="btn" href="https://github.com/pazshribman-des/vc-bezalel-2027/issues/new?template=main-project.yml" target="_blank" rel="noopener">Open the form</a>
+    </li>
+    <li>
+      <h3>Wait about two minutes</h3>
+      <p>Your project appears on the Main project tab with a screenshot as its cover, and you get a reply on the form.</p>
+    </li>
+  </ol>
+
+  <h2>Updating your project later</h2>
+  <ol class="steps">
+    <li>
+      <h3>Change the website</h3>
+      <p>In your repository, press <b>Add file</b> → <b>Upload files</b>, drop in the new <code>index.html</code> and press <b>Commit changes</b>. The address stays the same.</p>
+    </li>
+    <li>
+      <h3>Change the gallery card</h3>
+      <p>Open your form on GitHub, use the <b>⋯</b> menu → <b>Edit</b>, change what you need and save. The card and its screenshot update within a few minutes.</p>
+    </li>
+  </ol>
+
+  <footer>Stuck? Send your teacher your public link, and they'll add it for you.</footer>
+</main>
+</body>
+</html>

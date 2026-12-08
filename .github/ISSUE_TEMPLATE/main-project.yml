@@ -1,0 +1,43 @@
+name: Add my main project
+description: Put your published main project on the VC Bezalel 2027 gallery.
+title: "Main project: "
+labels: ["main-project"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill this in and press **Submit new issue**. Within about two minutes your project
+        appears on the **Main project** tab of the gallery, with a screenshot as its cover.
+
+        Your project must already be online. Not sure how? Read
+        [How to publish](https://pazshribman-des.github.io/vc-bezalel-2027/how-to.html).
+
+        To change something later, edit this form (the ⋯ menu → Edit) and the gallery updates.
+  - type: input
+    id: names
+    attributes:
+      label: Your name(s)
+      description: Everyone who made the project.
+      placeholder: Dana Levi, Noa Cohen
+    validations:
+      required: true
+  - type: input
+    id: title
+    attributes:
+      label: Project title
+      placeholder: Ink Spider
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Public link to your project
+      description: Must start with https:// and open for anyone, without signing in.
+      placeholder: https://your-username.github.io/your-project/
+    validations:
+      required: true
+  - type: textarea
+    id: desc
+    attributes:
+      label: Short description (optional)
+      description: One or two sentences about the project.
