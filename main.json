@@ -38,5 +38,15 @@
     "embed": true,
     "cover": "covers/i8.jpg?v=1796809746344",
     "createdAt": 1796809707000
+  },
+  {
+    "id": "i9",
+    "names": "מיקה ברון",
+    "title": "שולחן משותף",
+    "url": "https://yallaapp.netlify.app/#table",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i9.jpg?v=1796809858128",
+    "createdAt": 1796809819000
   }
 ]
