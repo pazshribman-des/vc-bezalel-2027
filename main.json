@@ -58,5 +58,15 @@
     "embed": true,
     "cover": "covers/i10.jpg?v=1796813205046",
     "createdAt": 1796813162000
+  },
+  {
+    "id": "i11",
+    "names": "אלון כהן",
+    "title": "אולם שמות חללי הקומנדו",
+    "url": "https://dancing-swan-535498.netlify.app",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i11.jpg?v=1796813330761",
+    "createdAt": 1796813291000
   }
 ]
