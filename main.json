@@ -119,5 +119,15 @@
     "embed": true,
     "cover": "covers/i17.jpg?v=1796818805539",
     "createdAt": 1796818734000
+  },
+  {
+    "id": "i18",
+    "names": "הלל דרור",
+    "title": "חדשות מאוירות",
+    "url": "https://chadashot-beiyur-chai.pages.dev",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i18.jpg?v=1796820711249",
+    "createdAt": 1796819664000
   }
 ]
