@@ -140,5 +140,15 @@
     "embed": true,
     "cover": "covers/i19.jpg?v=1796821453059",
     "createdAt": 1796821415000
+  },
+  {
+    "id": "i20",
+    "names": "הפטם יאסו",
+    "title": "מציאת מסעדה לפי עיר",
+    "url": "https://bejewelled-stardust-417463.netlify.app",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i20.jpg?v=1796821579419",
+    "createdAt": 1796821542000
   }
 ]
