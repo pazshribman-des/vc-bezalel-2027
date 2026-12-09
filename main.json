@@ -108,5 +108,15 @@
     "embed": true,
     "cover": "covers/i16.jpg?v=1796818256041",
     "createdAt": 1796818208000
+  },
+  {
+    "id": "i17",
+    "names": "אמילי קנסקי",
+    "title": "זרם המידע של ויקיפדיה",
+    "url": "https://theunstabletruth.netlify.app/",
+    "desc": "אתר המראה עריכות בויקיפדיה בלייב",
+    "embed": true,
+    "cover": "covers/i17.jpg?v=1796818805539",
+    "createdAt": 1796818734000
   }
 ]
