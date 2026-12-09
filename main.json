@@ -150,5 +150,15 @@
     "embed": true,
     "cover": "covers/i20.jpg?v=1796821579419",
     "createdAt": 1796821542000
+  },
+  {
+    "id": "i21",
+    "names": "טים גולדברג",
+    "title": "פסטיבל קולנוע דרום מפרשים",
+    "url": "https://leafy-beignet-9562f4.netlify.app/",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i21.jpg?v=1796821657470",
+    "createdAt": 1796821596000
   }
 ]
