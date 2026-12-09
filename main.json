@@ -18,5 +18,15 @@
     "embed": true,
     "cover": "covers/i6.jpg?v=1796809246944",
     "createdAt": 1796809211000
+  },
+  {
+    "id": "i7",
+    "names": "פרום עדן",
+    "title": "Starlit Timeline",
+    "url": "https://mellow-lollipop-a0ab7f.netlify.app/",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i7.jpg?v=1796809454037",
+    "createdAt": 1796809418000
   }
 ]
