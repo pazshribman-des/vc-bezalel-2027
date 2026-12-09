@@ -28,5 +28,15 @@
     "embed": true,
     "cover": "covers/i7.jpg?v=1796809454037",
     "createdAt": 1796809418000
+  },
+  {
+    "id": "i8",
+    "names": "יוסי לוין",
+    "title": "Music discovery",
+    "url": "https://music-discovery-felixgit20.netlify.app/",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i8.jpg?v=1796809746344",
+    "createdAt": 1796809707000
   }
 ]
