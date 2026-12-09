@@ -98,5 +98,15 @@
     "embed": true,
     "cover": "covers/i15.jpg?v=1796814549361",
     "createdAt": 1796814512000
+  },
+  {
+    "id": "i16",
+    "names": "עפרי יונה",
+    "title": "מטקסט לריקוד",
+    "url": "https://stupendous-starburst-1b7cbb.netlify.app",
+    "desc": "מחולל כוריאוגרפיה מאותיות",
+    "embed": true,
+    "cover": "covers/i16.jpg?v=1796818256041",
+    "createdAt": 1796818208000
   }
 ]
