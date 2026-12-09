@@ -68,5 +68,15 @@
     "embed": true,
     "cover": "covers/i11.jpg?v=1796813330761",
     "createdAt": 1796813291000
+  },
+  {
+    "id": "i13",
+    "names": "קארין בסין",
+    "title": "משחר למידה צליאק",
+    "url": "https://moonlit-madeleine-261d4e.netlify.app",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i13.jpg?v=1796813440506",
+    "createdAt": 1796813396000
   }
 ]
