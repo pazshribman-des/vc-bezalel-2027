@@ -305,7 +305,7 @@
   .story-card[data-pos="cur"]:hover .try { background: #000; }
   .story-card[data-pos="prev"], .story-card[data-pos="next"] { filter: saturate(0.7); }
   .story-card[data-pos="far"] { pointer-events: none; }
-  .story-text { width: var(--sw); margin-top: 18px; color: var(--paper); text-shadow: 0 1px 14px rgba(20, 50, 90, 0.35); min-height: 112px; }
+  .story-text { text-align: start; width: var(--sw); margin-top: 18px; color: var(--paper); text-shadow: 0 1px 14px rgba(20, 50, 90, 0.35); min-height: 112px; }
   .story-text h2 { cursor: pointer; }
   .story-text h2:hover { text-decoration: underline; text-underline-offset: 4px; }
   .story-text h2 { margin: 0; font-family: var(--font-display); font-size: clamp(24px, 3.2vw, 40px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.02; overflow-wrap: anywhere; }
@@ -469,7 +469,7 @@
   </button>
   <div class="story-bars" id="st-bars" aria-hidden="true"></div>
   <div class="story-track" id="st-track"></div>
-  <div class="story-text" aria-live="polite">
+  <div class="story-text" id="st-text" aria-live="polite">
     <h2 id="st-title"></h2>
     <p id="st-desc"></p>
     <div class="who"><span id="st-names"></span><span class="story-pause" id="st-paused" hidden>Paused</span></div>
@@ -478,7 +478,7 @@
 
 <div class="player" id="player" hidden role="dialog" aria-modal="true" aria-labelledby="pl-title">
   <div class="pl-bar">
-    <div class="t"><b id="pl-title"></b><span id="pl-names"></span></div>
+    <div class="t"><b id="pl-title" dir="auto"></b><span id="pl-names" dir="auto"></span></div>
     <a class="pl-btn newtab" id="pl-open" target="_blank" rel="noopener">Open in new tab ↗</a>
     <button class="pl-btn close" id="pl-close" aria-label="Close project">×</button>
   </div>
@@ -1232,6 +1232,8 @@
       el.style.zIndex = String(10 - Math.abs(d));
     });
     var p = story.list[story.i];
+    /* Hebrew or Arabic projects read right to left: align their text to the right */
+    document.getElementById('st-text').dir = /[\u0590-\u05FF\u0600-\u06FF]/.test(p.title + p.desc + p.names) ? 'rtl' : 'ltr';
     document.getElementById('st-title').textContent = p.title;
     document.getElementById('st-desc').textContent = p.desc;
     document.getElementById('st-desc').hidden = !p.desc;
