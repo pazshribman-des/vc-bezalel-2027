@@ -78,5 +78,15 @@
     "embed": true,
     "cover": "covers/i13.jpg?v=1796813440506",
     "createdAt": 1796813396000
+  },
+  {
+    "id": "i14",
+    "names": "אריאל גלדשטיין",
+    "title": "סימולטור טיסה/רדיו/מזג אוויר",
+    "url": "https://luminous-raindrop-cad267.netlify.app/",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i14.jpg?v=1796814447510",
+    "createdAt": 1796814411000
   }
 ]
