@@ -310,12 +310,22 @@
   .story-text h2:hover { text-decoration: underline; text-underline-offset: 4px; }
   .story-text h2 { margin: 0; font-family: var(--font-display); font-size: clamp(24px, 3.2vw, 40px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.02; overflow-wrap: anywhere; }
   .story-text p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; max-width: 62ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .story-text .who { margin-top: 10px; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; }
+  /* the makers' names: a solid pill, bold and unspaced, so Hebrew names read cleanly on any sky */
+  .story-text .who { margin-top: 12px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  .story-text .who #st-names {
+    display: inline-block; max-width: 100%;
+    padding: 6px 14px; border-radius: 999px;
+    background: rgba(12, 20, 36, 0.72); color: var(--paper);
+    font-family: var(--font-body); font-size: 16px; font-weight: 700; letter-spacing: 0;
+    text-shadow: none; unicode-bidi: plaintext;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .story-text .who #st-names:empty { display: none; }
   .story-nav { position: absolute; top: 50%; z-index: 2; width: 48px; height: 48px; margin-top: -24px; border: 0; border-radius: 50%; background: var(--knob); color: var(--paper); display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
   .story-nav svg { width: 20px; height: 20px; }
   .story-nav.prev { left: max(16px, env(safe-area-inset-left, 0px)); }
   .story-nav.next { right: max(16px, env(safe-area-inset-right, 0px)); }
-  .story-pause { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-left: 10px; opacity: 0.8; }
+  .story-pause { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
   @media (max-width: 700px) {
     .story { --sw: min(88vw, calc((100dvh - 380px) * 1.6)); padding-top: 168px; }
     .story-nav { top: auto; bottom: max(20px, env(safe-area-inset-bottom, 0px)); margin-top: 0; }
