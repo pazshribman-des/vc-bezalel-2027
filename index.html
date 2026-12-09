@@ -1198,10 +1198,9 @@
         g.textContent = p.title; el.appendChild(g);
       }
       var t = document.createElement('span'); t.className = 'try'; t.textContent = 'Try it  ▶'; el.appendChild(t);
-      el.onclick = function () {   /* any picture opens its project, unless that tap ended a swipe */
-        if (Date.now() - story.swiped < 400) return;
-        if (i !== story.i) storyGo(i);
-        openPlayer(p);
+      el.onclick = function () {   /* a side picture comes to the centre; the centre one opens */
+        if (Date.now() - story.swiped < 400) return;   /* that tap ended a swipe */
+        if (i !== story.i) storyGo(i); else openPlayer(p);
       };
       el.onpointerenter = function () { if (i === story.i) story.hover = true; };
       el.onpointerleave = function () { story.hover = false; };
@@ -1225,7 +1224,7 @@
       var pos = d === 0 ? 'cur' : d === -1 ? 'prev' : d === 1 ? 'next' : 'far';
       el.dataset.pos = pos;
       el.tabIndex = pos === 'cur' ? 0 : -1;
-      el.setAttribute('aria-label', 'Try ' + story.list[k].title + ' by ' + story.list[k].names);
+      el.setAttribute('aria-label', (pos === 'cur' ? 'Try ' : 'Show ') + story.list[k].title + ' by ' + story.list[k].names);
       var x = d * sw * 0.82, sc = d === 0 ? 1 : 0.62;
       el.style.transform = 'translateX(' + x + 'px) scale(' + sc + ')';
       el.style.opacity = d === 0 ? '1' : Math.abs(d) === 1 ? '0.45' : '0';
