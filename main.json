@@ -48,5 +48,15 @@
     "embed": true,
     "cover": "covers/i9.jpg?v=1796809858128",
     "createdAt": 1796809819000
+  },
+  {
+    "id": "i10",
+    "names": "כרמל ארני",
+    "title": "אינדינגב",
+    "url": "https://marvelous-tarsier-673016.netlify.app",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i10.jpg?v=1796813205046",
+    "createdAt": 1796813162000
   }
 ]
