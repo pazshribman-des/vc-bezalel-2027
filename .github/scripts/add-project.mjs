@@ -70,6 +70,7 @@ const list = fs.existsSync('main.json') ? JSON.parse(fs.readFileSync('main.json'
 const old = list.find((p) => p.id === id);
 const entry = {
   id, names, title, url, desc, embed,
+  ...(old && old.mobile ? { mobile: true } : {}),   // set by the teacher: show at phone size
   cover: cover || (old && old.cover) || '',
   createdAt: (old && old.createdAt) || Date.parse(issue.created_at) || Date.now(),
 };
