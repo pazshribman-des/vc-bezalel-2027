@@ -279,8 +279,8 @@
     --sw: min(60vw, calc((100dvh - 360px) * 1.6));
   }
   .story-bars { display: flex; gap: 5px; width: var(--sw); margin-bottom: 14px; }
-  .story-bars span { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.35); overflow: hidden; }
-  .story-bars i { display: block; height: 100%; width: 0; background: var(--paper); }
+  .story-bars span { flex: 1; height: 4px; border-radius: 2px; background: rgba(12, 20, 36, 0.28); overflow: hidden; }
+  .story-bars i { display: block; height: 100%; width: 0; background: var(--knob); }
   .story-track { position: relative; width: 100%; height: calc(var(--sw) / 1.6); touch-action: pan-y; }
   .story-card {
     position: absolute; left: 50%; top: 0;
@@ -517,6 +517,7 @@
     </div>
     <a class="pill glass" id="howto" href="how-to.html" hidden>How to publish</a>
     <button class="pill solid" id="add" hidden>Add your project</button>
+    <a class="pill solid" id="add-link" target="_blank" rel="noopener" hidden>Add your project</a>
   </div>
 </header>
 
@@ -1157,12 +1158,14 @@
   /* ---------- public site: two collections; main-project submissions go
      through a GitHub form that a workflow turns into main.json entries ---------- */
   var pub = null;
-  function openSubmit() { if (pub && pub.submit) window.open(pub.submit, '_blank', 'noopener'); }
+  function openSubmit() { if (pub && pub.submit) document.getElementById('add-link').click(); }
   function showSet(name) {
     pub.set = name;
     if (history.replaceState) history.replaceState(null, '', name === 'main' ? '#main' : location.pathname + location.search);
     document.querySelectorAll('#sets button').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.set === name)); });
-    addBtn.hidden = document.getElementById('howto').hidden = name !== 'main';
+    /* on the public site, Add is a plain link to the GitHub form: browsers never block a link the way they can block window.open */
+    addBtn.hidden = true;
+    document.getElementById('add-link').hidden = document.getElementById('howto').hidden = name !== 'main';
     var isMain = name === 'main';
     stage.hidden = document.querySelector('.modes').hidden = isMain;
     document.querySelector('.foot').hidden = isMain;
@@ -1307,7 +1310,7 @@
     countEl.dataset.ready = '1';
     document.getElementById('sets').hidden = false;
     document.querySelectorAll('#sets button').forEach(function (b) { b.onclick = function () { showSet(b.dataset.set); }; });
-    addBtn.onclick = openSubmit;
+    document.getElementById('add-link').href = pub.submit;
     addEventListener('hashchange', function () { showSet(location.hash === '#main' ? 'main' : 'exercises'); });
     fetch('main.json', { cache: 'no-cache' })
       .then(function (r) { return r.ok ? r.json() : []; })
