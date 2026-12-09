@@ -130,5 +130,15 @@
     "cover": "covers/i18.jpg?v=1796820711249",
     "createdAt": 1796819664000,
     "mobile": true
+  },
+  {
+    "id": "i19",
+    "names": "מיקה ברון",
+    "title": "תחזית גלים",
+    "url": "https://surflive.netlify.app",
+    "desc": "",
+    "embed": true,
+    "cover": "covers/i19.jpg?v=1796821453059",
+    "createdAt": 1796821415000
   }
 ]
